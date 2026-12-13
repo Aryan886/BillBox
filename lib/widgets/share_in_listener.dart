@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_sharing_intent/model/sharing_file.dart';
+import 'package:path/path.dart' as p;
 
 import '../data/providers.dart';
 import '../models/bill.dart';
@@ -46,19 +47,35 @@ class _ShareInListenerState extends ConsumerState<ShareInListener> {
   Future<void> _onShared(List<SharedFile> shared) async {
     final files = [
       for (final file in shared)
-        if (file.value case final path?) (path: path, mimeType: file.mimeType),
+        // Apps like Gmail add the subject as a text item: not a bill.
+        if (file.type == SharedMediaType.IMAGE ||
+            file.type == SharedMediaType.FILE)
+          if (file.value case final path?)
+            (path: path, mimeType: file.mimeType),
     ];
     try {
       await saveBills(context, files: files, source: BillSource.share);
     } finally {
-      // The plugin copied each file into the app cache for us. The bill now
-      // has its own copy (or was cancelled), so free the space right away.
-      for (final file in files) {
-        try {
-          await File(file.path).delete();
-        } on FileSystemException {
-          // Already gone: nothing to free.
-        }
+      await _deleteCopies(files);
+    }
+  }
+
+  /// Frees the copies the plugin made of [files]: each bill now has its own
+  /// copy (or the share was cancelled).
+  ///
+  /// The plugin copies each file into its own folder, `<cache>/fsi/<uuid>/`,
+  /// and that whole folder is deleted. A file shared by plain path
+  /// (`file://`) is passed through uncopied: it's the sender's own file and
+  /// is never touched.
+  Future<void> _deleteCopies(List<IncomingFile> files) async {
+    final cacheDir = ref.read(shareCacheDirProvider);
+    for (final file in files) {
+      final folder = p.dirname(file.path);
+      if (!p.equals(p.dirname(folder), cacheDir.path)) continue;
+      try {
+        await Directory(folder).delete(recursive: true);
+      } on FileSystemException {
+        // Already gone: nothing to free.
       }
     }
   }

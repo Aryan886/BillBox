@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +34,11 @@ Future<void> main() async {
   );
   final repository = BillRepository(db);
   final docsDir = await getApplicationDocumentsDirectory();
+  // On Android this is the app cache dir; the share plugin copies into
+  // its "fsi" folder.
+  final shareCacheDir = Directory(
+    p.join((await getTemporaryDirectory()).path, 'fsi'),
+  );
   final importer = BillImporter(
     repository: repository,
     docsDir: docsDir,
@@ -46,6 +53,7 @@ Future<void> main() async {
         billRepositoryProvider.overrideWithValue(repository),
         billImporterProvider.overrideWithValue(importer),
         docsDirProvider.overrideWithValue(docsDir),
+        shareCacheDirProvider.overrideWithValue(shareCacheDir),
       ],
       child: const BillBoxApp(),
     ),

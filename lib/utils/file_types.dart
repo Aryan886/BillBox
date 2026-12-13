@@ -12,17 +12,14 @@ const supportedExtensions = [...imageExtensions, 'pdf'];
 /// if BillBox can't store it.
 ///
 /// Judged by the extension. Shared files can come without one (Gmail may
-/// share "invoice"), so when the extension says nothing, [mimeType] decides:
-/// its subtype is read like an extension ('image/heic' → 'heic',
-/// 'application/pdf' → 'pdf').
+/// share "invoice"), so when the extension says nothing, [mimeType] decides.
 BillFileType? billFileTypeFor(String path, {String? mimeType}) {
   final extension = p.extension(path).toLowerCase().replaceFirst('.', '');
-  final subtype = mimeType?.split('/').last.toLowerCase();
-  return _typeOf(extension) ?? (subtype == null ? null : _typeOf(subtype));
-}
-
-BillFileType? _typeOf(String extension) {
   if (imageExtensions.contains(extension)) return BillFileType.image;
   if (extension == 'pdf') return BillFileType.pdf;
+  if (mimeType == 'application/pdf') return BillFileType.pdf;
+  if (mimeType != null && mimeType.startsWith('image/')) {
+    return BillFileType.image;
+  }
   return null;
 }

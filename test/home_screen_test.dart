@@ -28,6 +28,7 @@ void main() {
   late String pdfPath;
   // Files "shared from another app": add a list to deliver a share.
   late StreamController<List<SharedFile>> shares;
+  var shareCopies = 0;
 
   setUpAll(sqfliteFfiInit);
 
@@ -93,6 +94,9 @@ void main() {
           ),
           clockProvider.overrideWithValue(() => DateTime(2026, 12, 13)),
           sharedFilesProvider.overrideWithValue(shares.stream),
+          shareCacheDirProvider.overrideWithValue(
+            Directory(p.join(tempDir.path, 'fsi')),
+          ),
           pickFromGalleryProvider.overrideWithValue(() async => [galleryPath]),
           pickFromCameraProvider.overrideWithValue(
             camera ?? () async => [galleryPath],
@@ -143,13 +147,14 @@ void main() {
   }
 
   /// A copy of a shared file, as the share plugin leaves it in the app
-  /// cache: named [name], holding [bytes].
+  /// cache (`fsi/<its own folder>/`): named [name], holding [bytes].
   Future<String> sharedCopy(
     WidgetTester tester,
     String name, [
     List<int> bytes = const [1, 2, 3],
   ]) async {
-    final path = p.join(tempDir.path, 'share_cache', name);
+    final folder = 'copy_${shareCopies++}';
+    final path = p.join(tempDir.path, 'fsi', folder, name);
     await tester.runAsync(() async {
       await Directory(p.dirname(path)).create(recursive: true);
       await File(path).writeAsBytes(bytes);
@@ -1092,8 +1097,16 @@ void main() {
       final pdf = await sharedCopy(tester, 'Invoice.pdf', [37, 80, 68, 70]);
 
       shares.add([
-        SharedFile(value: image, mimeType: 'image/jpeg'),
-        SharedFile(value: pdf, mimeType: 'application/pdf'),
+        SharedFile(
+          value: image,
+          type: SharedMediaType.IMAGE,
+          mimeType: 'image/jpeg',
+        ),
+        SharedFile(
+          value: pdf,
+          type: SharedMediaType.FILE,
+          mimeType: 'application/pdf',
+        ),
       ]);
       await waitForSheet(tester);
       await tester.tap(find.text('Save to Dec 2026'));
@@ -1109,8 +1122,49 @@ void main() {
         unorderedEquals([BillFileType.image, BillFileType.pdf]),
       );
       expect(bills.map((b) => b.source).toSet(), {BillSource.share});
-      expect(File(image).existsSync(), isFalse);
-      expect(File(pdf).existsSync(), isFalse);
+      // Each copy's whole folder is freed.
+      expect(Directory(p.dirname(image)).existsSync(), isFalse);
+      expect(Directory(p.dirname(pdf)).existsSync(), isFalse);
+    });
+
+    testWidgets("a file shared by plain path is the sender's own and is not "
+        'deleted', (tester) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+
+      shares.add([
+        SharedFile(
+          value: pdfPath,
+          type: SharedMediaType.FILE,
+          mimeType: 'application/pdf',
+        ),
+      ]);
+      await waitForSheet(tester);
+      await tester.tap(find.text('Save to Dec 2026'));
+
+      await pumpUntilFound(tester, find.text('1 bill'));
+      expect(File(pdfPath).existsSync(), isTrue);
+    });
+
+    testWidgets('text sent along with a file (like an email subject) is not '
+        'counted as a bill', (tester) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+      final pdf = await sharedCopy(tester, 'Invoice.pdf', [37, 80, 68, 70]);
+
+      shares.add([
+        SharedFile(value: 'Your bill.pdf', type: SharedMediaType.TEXT),
+        SharedFile(
+          value: pdf,
+          type: SharedMediaType.FILE,
+          mimeType: 'application/pdf',
+        ),
+      ]);
+      await waitForSheet(tester);
+      await tester.tap(find.text('Save to Dec 2026'));
+
+      await pumpUntilFound(tester, find.text('1 bill'));
+      expect(find.text('Saved to Dec 2026'), findsOneWidget);
     });
 
     testWidgets('a shared file with no extension is stored by its MIME type', (
@@ -1120,7 +1174,13 @@ void main() {
       await pumpUntilFound(tester, find.text('No bills yet'));
       final pdf = await sharedCopy(tester, 'invoice', [37, 80, 68, 70]);
 
-      shares.add([SharedFile(value: pdf, mimeType: 'application/pdf')]);
+      shares.add([
+        SharedFile(
+          value: pdf,
+          type: SharedMediaType.FILE,
+          mimeType: 'application/pdf',
+        ),
+      ]);
       await waitForSheet(tester);
       await tester.tap(find.text('Save to Dec 2026'));
 
@@ -1138,12 +1198,18 @@ void main() {
       await pumpUntilFound(tester, find.text('No bills yet'));
       final image = await sharedCopy(tester, 'photo.jpg');
 
-      shares.add([SharedFile(value: image, mimeType: 'image/jpeg')]);
+      shares.add([
+        SharedFile(
+          value: image,
+          type: SharedMediaType.IMAGE,
+          mimeType: 'image/jpeg',
+        ),
+      ]);
       await waitForSheet(tester);
       await tester.tap(find.text('Cancel'));
       await pumpUntil(tester, () => !File(image).existsSync());
 
-      expect(File(image).existsSync(), isFalse);
+      expect(Directory(p.dirname(image)).existsSync(), isFalse);
       expect(find.text('No bills yet'), findsOneWidget);
     });
 
@@ -1155,7 +1221,13 @@ void main() {
 
       await openAddOption(tester, 'Gallery');
       await waitForSheet(tester);
-      shares.add([SharedFile(value: image, mimeType: 'image/jpeg')]);
+      shares.add([
+        SharedFile(
+          value: image,
+          type: SharedMediaType.IMAGE,
+          mimeType: 'image/jpeg',
+        ),
+      ]);
       await tester.pumpAndSettle();
       expect(find.text('Save to month'), findsOneWidget);
 

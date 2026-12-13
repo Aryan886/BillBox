@@ -11,7 +11,7 @@ import '../models/year_month.dart';
 import '../services/bill_importer.dart';
 import '../services/bill_storage.dart';
 import '../services/pdf_thumbnail.dart';
-import '../services/save_queue.dart';
+import '../services/batch_queue.dart';
 import '../services/pickers.dart';
 import 'bill_repository.dart';
 
@@ -54,8 +54,15 @@ final pickFromCameraProvider = Provider<FilesPicker>((ref) => pickFromCamera);
 final pickFromGalleryProvider = Provider<FilesPicker>((ref) => pickFromGallery);
 final pickFromFilesProvider = Provider<FilesPicker>((ref) => pickFromFiles);
 
-/// Makes save flows (from "+" or a share) wait for each other.
-final saveQueueProvider = Provider<SaveQueue>((ref) => SaveQueue());
+/// Makes batches of work on bills wait for each other.
+final batchQueueProvider = Provider<BatchQueue>((ref) => BatchQueue());
+
+/// The folder the share plugin copies shared files into (`<cache>/fsi`).
+/// Only copies in here are BillBox's to delete. Async to look up, so main()
+/// overrides this.
+final shareCacheDirProvider = Provider<Directory>((ref) {
+  throw UnimplementedError('shareCacheDirProvider is overridden in main()');
+});
 
 /// Files shared into BillBox from other apps: first the share that launched
 /// the app, if any, then each share that arrives while it runs. A provider

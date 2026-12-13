@@ -43,7 +43,7 @@ dependencies:
   path: ^1.9.1
   uuid: ^4.7.0
   intl: ^0.20.3
-  flutter_sharing_intent: 3.0.0
+  flutter_sharing_intent: ^3.0.0
 
 dev_dependencies:
   flutter_test:
