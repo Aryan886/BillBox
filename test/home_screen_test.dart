@@ -5,7 +5,10 @@ import 'package:billbox/data/bill_repository.dart';
 import 'package:billbox/data/database.dart';
 import 'package:billbox/data/providers.dart';
 import 'package:billbox/main.dart';
+import 'package:billbox/models/bill.dart';
+import 'package:billbox/models/year_month.dart';
 import 'package:billbox/services/bill_importer.dart';
+import 'package:billbox/services/pickers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,8 +17,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   late Database db;
+  late BillRepository repo;
   late Directory tempDir;
   late String galleryPath;
+  late String pdfPath;
 
   setUpAll(sqfliteFfiInit);
 
@@ -34,14 +39,18 @@ void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
     ImageCompressor? compressImage,
+    FilesPicker? camera,
+    FilesPicker? files,
   }) async {
     await tester.runAsync(() async {
       db = await openBillDatabase(databaseFactoryFfi, inMemoryDatabasePath);
       tempDir = await Directory.systemTemp.createTemp('billbox_home_test_');
       galleryPath = p.join(tempDir.path, 'IMG_0001.jpg');
       await File(galleryPath).writeAsBytes([1, 2, 3]);
+      pdfPath = p.join(tempDir.path, 'Invoice.pdf');
+      await File(pdfPath).writeAsBytes([37, 80, 68, 70]);
     });
-    final repo = BillRepository(db);
+    repo = BillRepository(db);
     final importer = BillImporter(
       repository: repo,
       docsDir: tempDir,
@@ -55,7 +64,14 @@ void main() {
         overrides: [
           billRepositoryProvider.overrideWithValue(repo),
           billImporterProvider.overrideWithValue(importer),
-          pickGalleryImageProvider.overrideWithValue(() async => galleryPath),
+          clockProvider.overrideWithValue(() => DateTime(2026, 12, 13)),
+          pickFromGalleryProvider.overrideWithValue(() async => [galleryPath]),
+          pickFromCameraProvider.overrideWithValue(
+            camera ?? () async => [galleryPath],
+          ),
+          pickFromFilesProvider.overrideWithValue(
+            files ?? () async => [galleryPath],
+          ),
         ],
         child: const BillBoxApp(),
       ),
@@ -67,10 +83,24 @@ void main() {
     await tempDir.delete(recursive: true);
   });
 
-  Future<void> addFromGallery(WidgetTester tester) async {
+  /// Taps "+" then [option] ('Camera', 'Gallery' or 'Files').
+  Future<void> openAddOption(WidgetTester tester, String option) async {
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gallery'));
+    await tester.tap(find.text(option));
+  }
+
+  /// Waits for the Save to month sheet and lets it finish sliding in.
+  Future<void> waitForSheet(WidgetTester tester) async {
+    await pumpUntilFound(tester, find.text('Save to Dec 2026'));
+    await tester.pumpAndSettle();
+  }
+
+  /// Picks from the gallery and saves to the month the sheet opens on.
+  Future<void> addFromGallery(WidgetTester tester) async {
+    await openAddOption(tester, 'Gallery');
+    await waitForSheet(tester);
+    await tester.tap(find.text('Save to Dec 2026'));
   }
 
   testWidgets('with no bills, home says so', (tester) async {
@@ -86,7 +116,7 @@ void main() {
 
     await addFromGallery(tester);
     await pumpUntilFound(tester, find.text('1 bill'));
-    expect(find.text('Dec 2026'), findsOneWidget);
+    expect(find.text('Saved to Dec 2026'), findsOneWidget);
 
     await addFromGallery(tester);
     await pumpUntilFound(tester, find.text('2 bills'));
@@ -105,5 +135,124 @@ void main() {
 
     await pumpUntilFound(tester, find.text("Couldn't add the bill"));
     expect(find.text('No bills yet'), findsOneWidget);
+  });
+
+  testWidgets('a camera photo is saved to the month and with the note chosen '
+      'in the sheet', (tester) async {
+    await pumpApp(tester);
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Camera');
+    await waitForSheet(tester);
+    await tester.tap(find.text('Nov'));
+    await tester.enterText(find.byType(TextField), 'Electricity');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save to Nov 2026'));
+
+    await pumpUntilFound(tester, find.text('Saved to Nov 2026'));
+    final bills = await tester.runAsync(
+      () => repo.billsIn(const YearMonth(2026, 11)),
+    );
+    expect(bills!.single.source, BillSource.camera);
+    expect(bills.single.note, 'Electricity');
+  });
+
+  testWidgets('backing out of the camera does nothing', (tester) async {
+    await pumpApp(tester, camera: () async => []);
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Camera');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Save to Dec 2026'), findsNothing);
+    expect(find.text('No bills yet'), findsOneWidget);
+  });
+
+  testWidgets('if camera access is denied, the user is told how to fix it', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      camera: () async => throw CameraAccessDeniedException(),
+    );
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Camera');
+
+    await pumpUntilFound(
+      tester,
+      find.text('Camera access is off. Allow it in Settings to take photos.'),
+    );
+    expect(find.text('Save to Dec 2026'), findsNothing);
+  });
+
+  testWidgets('images and PDFs picked from files are all saved', (
+    tester,
+  ) async {
+    await pumpApp(tester, files: () async => [galleryPath, pdfPath]);
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Files');
+    await waitForSheet(tester);
+    await tester.tap(find.text('Save to Dec 2026'));
+
+    await pumpUntilFound(tester, find.text('2 bills'));
+    expect(find.text('Saved to Dec 2026'), findsOneWidget);
+    final bills = await tester.runAsync(
+      () => repo.billsIn(const YearMonth(2026, 12)),
+    );
+    expect(
+      bills!.map((b) => b.fileType),
+      unorderedEquals([BillFileType.image, BillFileType.pdf]),
+    );
+    expect(bills.map((b) => b.source).toSet(), {BillSource.file});
+  });
+
+  testWidgets('unsupported files are rejected with a message, without '
+      'asking for a month', (tester) async {
+    await pumpApp(tester, files: () async => ['/downloads/notes.docx']);
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Files');
+
+    await pumpUntilFound(
+      tester,
+      find.text('Only images and PDFs can be added'),
+    );
+    expect(find.text('Save to Dec 2026'), findsNothing);
+  });
+
+  testWidgets('when some files fail, the rest are saved and the counts '
+      'are reported', (tester) async {
+    await pumpApp(
+      tester,
+      files: () async => [pdfPath, '/downloads/notes.docx'],
+    );
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Files');
+    await waitForSheet(tester);
+    await tester.tap(find.text('Save to Dec 2026'));
+
+    await pumpUntilFound(tester, find.text('1 saved to Dec 2026, 1 failed'));
+    await pumpUntilFound(tester, find.text('1 bill'));
+  });
+
+  testWidgets('cancelling the Save to month sheet saves nothing', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Gallery');
+    await waitForSheet(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Save to Dec 2026'), findsNothing);
+    final bills = await tester.runAsync(
+      () => repo.billsIn(const YearMonth(2026, 12)),
+    );
+    expect(bills, isEmpty);
   });
 }

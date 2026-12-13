@@ -4,8 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/providers.dart';
 import '../models/bill.dart';
 import '../models/month_summary.dart';
+import '../models/year_month.dart';
+import '../services/pickers.dart';
 import '../theme/app_theme.dart';
+import '../utils/file_types.dart';
 import '../widgets/app_card.dart';
+import '../widgets/save_to_month_sheet.dart';
 
 /// Home screen: one card per month with its bill count.
 /// The FY-grouped grid of month folders replaces this list in #9.
@@ -48,11 +52,27 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  /// The "+" sheet. Camera and Files join Gallery in #6 and #7.
+  /// The "+" sheet: where new bills come from.
   void _showAddSheet(BuildContext context, WidgetRef ref) {
+    Widget option(
+      IconData icon,
+      String label,
+      FilesPicker pick,
+      BillSource source,
+    ) {
+      return _SheetOption(
+        icon: icon,
+        label: label,
+        onTap: () {
+          Navigator.pop(context);
+          _addBills(context, ref, pick, source);
+        },
+      );
+    }
+
     showModalBottomSheet<void>(
       context: context,
-      builder: (sheetContext) => SafeArea(
+      builder: (_) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.s2xl,
@@ -66,13 +86,23 @@ class HomeScreen extends ConsumerWidget {
             children: [
               Text('Add bill', style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: AppSpacing.lg),
-              _SheetOption(
-                icon: Icons.photo_library_outlined,
-                label: 'Gallery',
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _addFromGallery(context, ref);
-                },
+              option(
+                Icons.photo_camera_outlined,
+                'Camera',
+                ref.read(pickFromCameraProvider),
+                BillSource.camera,
+              ),
+              option(
+                Icons.photo_library_outlined,
+                'Gallery',
+                ref.read(pickFromGalleryProvider),
+                BillSource.gallery,
+              ),
+              option(
+                Icons.folder_open_outlined,
+                'Files',
+                ref.read(pickFromFilesProvider),
+                BillSource.file,
               ),
             ],
           ),
@@ -81,23 +111,79 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _addFromGallery(BuildContext context, WidgetRef ref) async {
+  /// Picks files with [pick], asks which month to file them under, then
+  /// saves them one by one and reports the outcome in a snackbar.
+  Future<void> _addBills(
+    BuildContext context,
+    WidgetRef ref,
+    FilesPicker pick,
+    BillSource source,
+  ) async {
     // Grabbed before any await, so we never use context after the gap.
     final messenger = ScaffoldMessenger.of(context);
-    final path = await ref.read(pickGalleryImageProvider)();
-    if (path == null) return; // user backed out of the picker
+    final importer = ref.read(billImporterProvider);
+    final today = ref.read(clockProvider)();
 
+    final List<String> paths;
     try {
-      await ref
-          .read(billImporterProvider)
-          .importImage(path, source: BillSource.gallery);
-    } catch (_) {
+      paths = await pick();
+    } on CameraAccessDeniedException {
       messenger.showSnackBar(
-        const SnackBar(content: Text("Couldn't add the bill")),
+        const SnackBar(
+          content: Text(
+            'Camera access is off. Allow it in Settings to take photos.',
+          ),
+        ),
       );
       return;
     }
-    ref.invalidate(monthsProvider);
+    if (paths.isEmpty || !context.mounted) return; // user backed out
+
+    // Don't ask for a month when nothing can be saved. In a mixed pick the
+    // unsupported files fail in the importer and count as failed.
+    if (paths.every((path) => billFileTypeFor(path) == null)) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Only images and PDFs can be added')),
+      );
+      return;
+    }
+
+    final target = await showSaveToMonthSheet(
+      context,
+      initialMonth: YearMonth.of(today),
+    );
+    if (target == null) return; // cancelled: save nothing
+
+    var failed = 0;
+    for (final path in paths) {
+      try {
+        await importer.importFile(
+          path,
+          source: source,
+          month: target.month,
+          note: target.note,
+        );
+      } catch (_) {
+        failed++;
+      }
+    }
+    // The bills are saved either way; only refresh a screen that still exists.
+    if (context.mounted) ref.invalidate(monthsProvider);
+
+    final saved = paths.length - failed;
+    final month = target.month.label;
+    final String message;
+    if (failed == 0) {
+      message = 'Saved to $month';
+    } else if (saved == 0) {
+      message = paths.length == 1
+          ? "Couldn't add the bill"
+          : "Couldn't add the bills";
+    } else {
+      message = '$saved saved to $month, $failed failed';
+    }
+    // TODO(#10): add a "View" action that opens the month screen.
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 }
 

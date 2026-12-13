@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../models/month_summary.dart';
 import '../services/bill_importer.dart';
+import '../services/pickers.dart';
 import 'bill_repository.dart';
 
 /// The app's one BillRepository.
@@ -21,14 +21,14 @@ final billImporterProvider = Provider<BillImporter>((ref) {
   throw UnimplementedError('billImporterProvider is overridden in main()');
 });
 
-/// Opens the system gallery and returns the picked image's path, or null if
-/// the user backed out. A provider so widget tests can swap in a fake.
-final pickGalleryImageProvider = Provider<Future<String?> Function()>((ref) {
-  return () async {
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
-    return picked?.path;
-  };
-});
+/// The current time. A provider so tests can pin "today".
+final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+// Each picker is a provider so widget tests can swap in a fake (the real
+// ones open Android screens).
+final pickFromCameraProvider = Provider<FilesPicker>((ref) => pickFromCamera);
+final pickFromGalleryProvider = Provider<FilesPicker>((ref) => pickFromGallery);
+final pickFromFilesProvider = Provider<FilesPicker>((ref) => pickFromFiles);
 
 /// Month folders for the home screen. Screens call
 /// `ref.invalidate(monthsProvider)` after changing bills so it reloads.
