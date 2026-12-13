@@ -1031,5 +1031,33 @@ void main() {
       await waitForSnackBar(tester, '1 deleted, 1 failed');
       expect((await billsIn(tester, dec)).single.note, 'Phone');
     });
+
+    testWidgets('a bill that fails to move keeps its file where it was and '
+        'the rest still move', (tester) async {
+      final bills = threeBills();
+      final rent = bills.first;
+      await pumpApp(tester, bills: bills);
+      await openDec(tester, ['Rent', 'Petrol']);
+      await tester.longPress(find.text('Rent'));
+      await tester.pump();
+      await tester.tap(find.text('Petrol'));
+      await tester.pumpAndSettle();
+
+      // Rent's row disappears behind the screen's back, so its database
+      // update fails after the file has moved, and the file must move back.
+      await tester.runAsync(() => repo.delete(rent.id));
+      await tapTooltip(tester, 'Move');
+      await tester.tap(find.text('Nov'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move to Nov 2026'));
+      await waitForSnackBar(tester, '1 moved to Nov 2026, 1 failed');
+
+      expect((await billsIn(tester, nov)).single.note, 'Petrol');
+      expect(File(p.join(tempDir.path, rent.filePath)).existsSync(), isTrue);
+      expect(
+        File(p.join(tempDir.path, 'bills/2026-11/${rent.id}.jpg')).existsSync(),
+        isFalse,
+      );
+    });
   });
 }

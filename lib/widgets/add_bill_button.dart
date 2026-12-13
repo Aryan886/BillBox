@@ -157,16 +157,15 @@ class AddBillButton extends ConsumerWidget {
 
     final saved = paths.length - failed;
     final label = target.month.label;
-    final String message;
-    if (failed == 0) {
-      message = 'Saved to $label';
-    } else if (saved == 0) {
-      message = paths.length == 1
+    final message = batchMessage(
+      done: saved,
+      failed: failed,
+      allDone: 'Saved to $label',
+      noneDone: paths.length == 1
           ? "Couldn't add the bill"
-          : "Couldn't add the bills";
-    } else {
-      message = '$saved saved to $label, $failed failed';
-    }
+          : "Couldn't add the bills",
+      someDone: 'saved to $label',
+    );
     // "View" opens the month the bills went to, unless that month's screen
     // is the one already open.
     final canView = saved > 0 && target.month != month;

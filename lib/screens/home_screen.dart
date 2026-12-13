@@ -5,6 +5,7 @@ import '../data/providers.dart';
 import '../models/month_summary.dart';
 import '../theme/app_theme.dart';
 import '../utils/fy_utils.dart';
+import '../utils/bill_count.dart';
 import '../widgets/add_bill_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/bill_thumbnail.dart';
@@ -122,7 +123,7 @@ class _MonthTile extends StatelessWidget {
                     children: [
                       Text(summary.month.label, style: textTheme.titleMedium),
                       Text(
-                        count == 1 ? '1 bill' : '$count bills',
+                        billCountLabel(count),
                         style: textTheme.bodySmall?.copyWith(
                           color: AppColors.mute,
                         ),

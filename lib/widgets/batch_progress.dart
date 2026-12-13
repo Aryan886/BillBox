@@ -40,6 +40,21 @@ Future<int> runBatch<T>(
   return failed;
 }
 
+/// The snackbar text after a batch: [allDone] if nothing failed,
+/// [noneDone] if everything failed, else e.g. "3 moved to Nov 2026,
+/// 2 failed" from [someDone] ('moved to Nov 2026').
+String batchMessage({
+  required int done,
+  required int failed,
+  required String allDone,
+  required String noneDone,
+  required String someDone,
+}) {
+  if (failed == 0) return allDone;
+  if (done == 0) return noneDone;
+  return '$done $someDone, $failed failed';
+}
+
 /// "Saving 12 of 50…". Blocking: tapping outside (barrierDismissible: false
 /// on its route) and the back button do nothing. runBatch closes it.
 class _BatchDialog extends StatelessWidget {

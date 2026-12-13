@@ -5,6 +5,7 @@ import '../data/providers.dart';
 import '../models/bill.dart';
 import '../models/year_month.dart';
 import '../theme/app_theme.dart';
+import '../utils/bill_count.dart';
 import '../widgets/add_bill_button.dart';
 import '../widgets/batch_progress.dart';
 import '../widgets/bill_dialogs.dart';
@@ -32,10 +33,9 @@ class MonthScreen extends ConsumerStatefulWidget {
 }
 
 class _MonthScreenState extends ConsumerState<MonthScreen> {
-  /// Ids of the selected bills. Selection mode is on while any are selected.
+  /// Ids of the selected bills. Selection mode is on while any of them
+  /// are in the loaded list; ids that dropped out of it don't count.
   final _selected = <String>{};
-
-  bool get _selecting => _selected.isNotEmpty;
 
   void _toggle(Bill bill) {
     setState(() {
@@ -50,31 +50,35 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
     );
     if (month == null || !mounted) return;
     final label = month.label;
-    await _runBatch(
+    await _runOnSelected(
       selected,
       verb: 'Moving',
       action: (bill) => ref.read(billStorageProvider).move(bill, month),
       otherMonth: month,
-      message: (done, failed) {
-        if (failed == 0) return 'Moved ${_bills(done)} to $label';
-        if (done == 0) return "Couldn't move ${_bills(failed)}";
-        return '$done moved to $label, $failed failed';
-      },
+      message: (done, failed) => batchMessage(
+        done: done,
+        failed: failed,
+        allDone: 'Moved ${billCountLabel(done)} to $label',
+        noneDone: "Couldn't move ${billCountLabel(failed)}",
+        someDone: 'moved to $label',
+      ),
     );
   }
 
   Future<void> _delete(List<Bill> selected) async {
     if (!await confirmDeleteBills(context, count: selected.length)) return;
     if (!mounted) return;
-    await _runBatch(
+    await _runOnSelected(
       selected,
       verb: 'Deleting',
       action: (bill) => ref.read(billStorageProvider).delete(bill),
-      message: (done, failed) {
-        if (failed == 0) return 'Deleted ${_bills(done)}';
-        if (done == 0) return "Couldn't delete ${_bills(failed)}";
-        return '$done deleted, $failed failed';
-      },
+      message: (done, failed) => batchMessage(
+        done: done,
+        failed: failed,
+        allDone: 'Deleted ${billCountLabel(done)}',
+        noneDone: "Couldn't delete ${billCountLabel(failed)}",
+        someDone: 'deleted',
+      ),
     );
   }
 
@@ -86,7 +90,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
   ///
   /// If no bills are left in this month, the screen closes and the
   /// snackbar shows on Home.
-  Future<void> _runBatch(
+  Future<void> _runOnSelected(
     List<Bill> selected, {
     required String verb,
     required Future<void> Function(Bill bill) action,
@@ -122,16 +126,19 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
   Widget build(BuildContext context) {
     final bills = ref.watch(billsInMonthProvider(widget.month));
     final loaded = bills.value ?? const <Bill>[];
+    // In grid order, so a batch runs top to bottom.
+    final selected = loaded.where((b) => _selected.contains(b.id)).toList();
+    final selecting = selected.isNotEmpty;
 
     return PopScope(
       // Back leaves selection mode first, then closes the screen.
-      canPop: !_selecting,
+      canPop: !selecting,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) setState(_selected.clear);
       },
       child: Scaffold(
-        appBar: _selecting
-            ? _selectionAppBar(loaded)
+        appBar: selecting
+            ? _selectionAppBar(loaded, selected)
             : AppBar(title: Text(widget.month.label)),
         body: bills.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -156,30 +163,29 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
               final bill = bills[i];
               return _BillCell(
                 bill: bill,
-                selecting: _selecting,
+                selecting: selecting,
                 selected: _selected.contains(bill.id),
-                onTap: _selecting
+                onTap: selecting
                     ? () => _toggle(bill)
                     : () => Navigator.push(
                         context,
                         BillViewerScreen.route(widget.month, i),
                       ),
-                onLongPress: _selecting ? null : () => _toggle(bill),
+                onLongPress: selecting ? null : () => _toggle(bill),
               );
             },
           ),
         ),
         // Adding bills isn't part of selecting; it comes back afterwards.
-        floatingActionButton: _selecting
+        floatingActionButton: selecting
             ? null
             : AddBillButton(month: widget.month),
       ),
     );
   }
 
-  AppBar _selectionAppBar(List<Bill> bills) {
-    // In grid order, so a batch runs top to bottom.
-    final selected = bills.where((b) => _selected.contains(b.id)).toList();
+  /// The app bar while selecting: [selected] out of [bills].
+  AppBar _selectionAppBar(List<Bill> bills, List<Bill> selected) {
     final allSelected = selected.length == bills.length;
     return AppBar(
       leading: IconButton(
@@ -210,9 +216,6 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
     );
   }
 }
-
-/// "1 bill" or "3 bills".
-String _bills(int count) => count == 1 ? '1 bill' : '$count bills';
 
 /// A bill in the grid: its thumbnail, then its label (note or added date)
 /// on one line. In selection mode the thumbnail carries a check circle,
