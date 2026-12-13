@@ -15,6 +15,7 @@ import 'package:billbox/services/pickers.dart';
 import 'package:billbox/widgets/bill_thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sharing_intent/model/sharing_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -25,6 +26,8 @@ void main() {
   late Directory tempDir;
   late String galleryPath;
   late String pdfPath;
+  // Files "shared from another app": add a list to deliver a share.
+  late StreamController<List<SharedFile>> shares;
 
   setUpAll(sqfliteFfiInit);
 
@@ -69,6 +72,8 @@ void main() {
       pdfPath = p.join(tempDir.path, 'Invoice.pdf');
       await File(pdfPath).writeAsBytes([37, 80, 68, 70]);
     });
+    shares = StreamController<List<SharedFile>>.broadcast();
+    addTearDown(shares.close);
     final importer = BillImporter(
       repository: repo,
       docsDir: tempDir,
@@ -87,6 +92,7 @@ void main() {
             renderPdf ?? (path) async => Uint8List.fromList([7, 7, 7]),
           ),
           clockProvider.overrideWithValue(() => DateTime(2026, 12, 13)),
+          sharedFilesProvider.overrideWithValue(shares.stream),
           pickFromGalleryProvider.overrideWithValue(() async => [galleryPath]),
           pickFromCameraProvider.overrideWithValue(
             camera ?? () async => [galleryPath],
@@ -134,6 +140,21 @@ void main() {
     await openAddOption(tester, 'Gallery');
     await waitForSheet(tester);
     await tester.tap(find.text('Save to Dec 2026'));
+  }
+
+  /// A copy of a shared file, as the share plugin leaves it in the app
+  /// cache: named [name], holding [bytes].
+  Future<String> sharedCopy(
+    WidgetTester tester,
+    String name, [
+    List<int> bytes = const [1, 2, 3],
+  ]) async {
+    final path = p.join(tempDir.path, 'share_cache', name);
+    await tester.runAsync(() async {
+      await Directory(p.dirname(path)).create(recursive: true);
+      await File(path).writeAsBytes(bytes);
+    });
+    return path;
   }
 
   /// A bill already stored in [month]; [addedAt] orders bills within it.
@@ -1058,6 +1079,111 @@ void main() {
         File(p.join(tempDir.path, 'bills/2026-11/${rent.id}.jpg')).existsSync(),
         isFalse,
       );
+    });
+  });
+
+  group('share-in', () {
+    testWidgets('shared images and PDFs open the Save to month sheet on the '
+        'current month, are saved as shared bills, and their cache copies '
+        'are deleted', (tester) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+      final image = await sharedCopy(tester, 'IMG-20261213-WA0001.jpg');
+      final pdf = await sharedCopy(tester, 'Invoice.pdf', [37, 80, 68, 70]);
+
+      shares.add([
+        SharedFile(value: image, mimeType: 'image/jpeg'),
+        SharedFile(value: pdf, mimeType: 'application/pdf'),
+      ]);
+      await waitForSheet(tester);
+      await tester.tap(find.text('Save to Dec 2026'));
+
+      await pumpUntilFound(tester, find.text('2 bills'));
+      expect(find.text('Saved to Dec 2026'), findsOneWidget);
+      expect(find.text('View'), findsOneWidget);
+      final bills = await tester.runAsync(
+        () => repo.billsIn(const YearMonth(2026, 12)),
+      );
+      expect(
+        bills!.map((b) => b.fileType),
+        unorderedEquals([BillFileType.image, BillFileType.pdf]),
+      );
+      expect(bills.map((b) => b.source).toSet(), {BillSource.share});
+      expect(File(image).existsSync(), isFalse);
+      expect(File(pdf).existsSync(), isFalse);
+    });
+
+    testWidgets('a shared file with no extension is stored by its MIME type', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+      final pdf = await sharedCopy(tester, 'invoice', [37, 80, 68, 70]);
+
+      shares.add([SharedFile(value: pdf, mimeType: 'application/pdf')]);
+      await waitForSheet(tester);
+      await tester.tap(find.text('Save to Dec 2026'));
+
+      await pumpUntilFound(tester, find.text('1 bill'));
+      final bills = await tester.runAsync(
+        () => repo.billsIn(const YearMonth(2026, 12)),
+      );
+      expect(bills!.single.fileType, BillFileType.pdf);
+      expect(bills.single.filePath, endsWith('.pdf'));
+    });
+
+    testWidgets('cancelling the sheet saves nothing and deletes the cache '
+        'copies', (tester) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+      final image = await sharedCopy(tester, 'photo.jpg');
+
+      shares.add([SharedFile(value: image, mimeType: 'image/jpeg')]);
+      await waitForSheet(tester);
+      await tester.tap(find.text('Cancel'));
+      await pumpUntil(tester, () => !File(image).existsSync());
+
+      expect(File(image).existsSync(), isFalse);
+      expect(find.text('No bills yet'), findsOneWidget);
+    });
+
+    testWidgets('a share that arrives while another save is in progress '
+        'waits for it, then opens its own sheet', (tester) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+      final image = await sharedCopy(tester, 'photo.jpg');
+
+      await openAddOption(tester, 'Gallery');
+      await waitForSheet(tester);
+      shares.add([SharedFile(value: image, mimeType: 'image/jpeg')]);
+      await tester.pumpAndSettle();
+      expect(find.text('Save to month'), findsOneWidget);
+
+      await tester.tap(find.text('Save to Dec 2026'));
+      await pumpUntilFound(tester, find.text('1 bill'));
+      // The gallery batch is done: now the share's sheet opens (once the
+      // first sheet has finished closing).
+      await tester.pumpAndSettle();
+      await waitForSheet(tester);
+      await tester.tap(find.text('Save to Dec 2026'));
+
+      await pumpUntilFound(tester, find.text('2 bills'));
+      final bills = await tester.runAsync(
+        () => repo.billsIn(const YearMonth(2026, 12)),
+      );
+      expect(
+        bills!.map((b) => b.source),
+        unorderedEquals([BillSource.gallery, BillSource.share]),
+      );
+    });
+
+    testWidgets('a share that cannot be read is reported', (tester) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+
+      shares.addError(Exception('copy failed'));
+
+      await pumpUntilFound(tester, find.text("Couldn't open the shared files"));
     });
   });
 }

@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_sharing_intent/flutter_sharing_intent.dart';
+import 'package:flutter_sharing_intent/model/sharing_file.dart';
 
 import '../models/bill.dart';
 import '../models/month_summary.dart';
@@ -9,6 +11,7 @@ import '../models/year_month.dart';
 import '../services/bill_importer.dart';
 import '../services/bill_storage.dart';
 import '../services/pdf_thumbnail.dart';
+import '../services/save_queue.dart';
 import '../services/pickers.dart';
 import 'bill_repository.dart';
 
@@ -50,6 +53,16 @@ final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 final pickFromCameraProvider = Provider<FilesPicker>((ref) => pickFromCamera);
 final pickFromGalleryProvider = Provider<FilesPicker>((ref) => pickFromGallery);
 final pickFromFilesProvider = Provider<FilesPicker>((ref) => pickFromFiles);
+
+/// Makes save flows (from "+" or a share) wait for each other.
+final saveQueueProvider = Provider<SaveQueue>((ref) => SaveQueue());
+
+/// Files shared into BillBox from other apps: first the share that launched
+/// the app, if any, then each share that arrives while it runs. A provider
+/// so widget tests can share fake files.
+final sharedFilesProvider = Provider<Stream<List<SharedFile>>>(
+  (ref) => FlutterSharingIntent.instance.sharedFiles,
+);
 
 /// Renders PDF first pages. A provider so widget tests can fake pdfx.
 final renderPdfThumbnailProvider = Provider<PdfThumbnailRenderer>(

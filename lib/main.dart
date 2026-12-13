@@ -13,6 +13,7 @@ import 'screens/home_screen.dart';
 import 'services/bill_importer.dart';
 import 'services/image_compressor.dart';
 import 'theme/app_theme.dart';
+import 'widgets/share_in_listener.dart';
 
 Future<void> main() async {
   // Needed before using plugins (sqflite) ahead of runApp.
@@ -59,7 +60,7 @@ class BillBoxApp extends StatelessWidget {
     return MaterialApp(
       title: 'BillBox',
       theme: buildAppTheme(),
-      home: const HomeScreen(),
+      home: const ShareInListener(child: HomeScreen()),
     );
   }
 }
