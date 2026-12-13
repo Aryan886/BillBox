@@ -59,14 +59,17 @@ class _EditNoteDialogState extends State<_EditNoteDialog> {
   }
 }
 
-/// Asks the user to confirm deleting a bill. True if they chose Delete.
-Future<bool> confirmDeleteBill(BuildContext context) async {
+/// Asks the user to confirm deleting [count] bills. True if they chose
+/// Delete.
+Future<bool> confirmDeleteBills(BuildContext context, {int count = 1}) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Delete this bill?'),
-      content: const Text(
-        "It's removed from BillBox for good. This can't be undone.",
+      title: Text(count == 1 ? 'Delete this bill?' : 'Delete $count bills?'),
+      content: Text(
+        count == 1
+            ? "It's removed from BillBox for good. This can't be undone."
+            : "They're removed from BillBox for good. This can't be undone.",
       ),
       actions: [
         TextButton(

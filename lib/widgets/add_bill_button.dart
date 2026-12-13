@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +8,7 @@ import '../services/pickers.dart';
 import '../theme/app_theme.dart';
 import '../screens/month_screen.dart';
 import '../utils/file_types.dart';
+import 'batch_progress.dart';
 import 'save_to_month_sheet.dart';
 
 /// The "Add bill" button: opens the Camera / Gallery / Files sheet, asks
@@ -140,36 +140,18 @@ class AddBillButton extends ConsumerWidget {
     );
     if (target == null || !context.mounted) return; // cancelled: save nothing
 
-    // Which file is being saved, 1-based. The dialog rebuilds when it changes.
-    final current = ValueNotifier(1);
-    // Kept so we close exactly this dialog later, even if another route
-    // (a share-in, say) has been pushed on top of it meanwhile.
-    final dialog = DialogRoute<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _SavingDialog(current: current, total: paths.length),
-    );
-    navigator.push(dialog);
-
     // One file at a time, so only one image is ever in memory.
-    var failed = 0;
-    for (final (i, path) in paths.indexed) {
-      current.value = i + 1;
-      try {
-        await importer.importFile(
-          path,
-          source: source,
-          month: target.month,
-          note: target.note,
-        );
-      } catch (_) {
-        failed++;
-      }
-    }
-    navigator.removeRoute(dialog);
-    // Safe while the dialog's builder is still unsubscribing: removeListener
-    // on a disposed notifier does nothing.
-    current.dispose();
+    final failed = await runBatch(
+      navigator,
+      verb: 'Saving',
+      items: paths,
+      action: (path) => importer.importFile(
+        path,
+        source: source,
+        month: target.month,
+        note: target.note,
+      ),
+    );
     container.invalidate(monthsProvider);
     container.invalidate(billsInMonthProvider(target.month));
 
@@ -198,35 +180,6 @@ class AddBillButton extends ConsumerWidget {
                     navigator.push(MonthScreen.route(target.month)),
               )
             : null,
-      ),
-    );
-  }
-}
-
-/// Shown while a batch saves: "Saving 12 of 50…". Blocking: tapping outside
-/// (barrierDismissible: false on its route) and the back button do
-/// nothing. The save loop closes it when it's done.
-class _SavingDialog extends StatelessWidget {
-  const _SavingDialog({required this.current, required this.total});
-
-  final ValueListenable<int> current;
-  final int total;
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: AlertDialog(
-        content: Row(
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(width: AppSpacing.s2xl),
-            ValueListenableBuilder(
-              valueListenable: current,
-              builder: (context, n, _) => Text('Saving $n of $total…'),
-            ),
-          ],
-        ),
       ),
     );
   }
