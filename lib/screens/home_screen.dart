@@ -7,10 +7,13 @@ import '../models/month_summary.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_card.dart';
 
-/// Home screen: a simple list of months with their bill counts.
+/// Home screen: one card per month with its bill count.
 /// The FY-grouped grid of month folders replaces this list in #9.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
+
+  /// Space under the last card so the Add bill button never covers it.
+  static const _fabClearance = 96.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,12 +28,11 @@ class HomeScreen extends ConsumerWidget {
         data: (months) => months.isEmpty
             ? const _EmptyState()
             : ListView.separated(
-                // Bottom padding keeps the last card clear of the button.
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.lg,
                   AppSpacing.xs,
                   AppSpacing.lg,
-                  96,
+                  _fabClearance,
                 ),
                 itemCount: months.length,
                 separatorBuilder: (_, _) =>
@@ -53,10 +55,10 @@ class HomeScreen extends ConsumerWidget {
       builder: (sheetContext) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xxl,
+            AppSpacing.s2xl,
             0,
-            AppSpacing.xxl,
-            AppSpacing.xxl,
+            AppSpacing.s2xl,
+            AppSpacing.s2xl,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -135,7 +137,7 @@ class _Badge extends StatelessWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: AppColors.canvasSoft,
-        borderRadius: BorderRadius.all(Radius.circular(999)),
+        borderRadius: BorderRadius.all(Radius.circular(AppRadius.full)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -156,13 +158,10 @@ class _EmptyState extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
+        padding: const EdgeInsets.all(AppSpacing.s2xl),
         child: Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xxxl,
-            vertical: AppSpacing.xxxxxl,
-          ),
+          padding: const EdgeInsets.all(AppSpacing.s5xl),
           decoration: BoxDecoration(
             color: AppColors.canvasSoft,
             border: Border.all(color: AppColors.hairline),
@@ -180,7 +179,7 @@ class _EmptyState extends StatelessWidget {
               Text('No bills yet', style: textTheme.titleLarge),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Tap Add bill to save your first one.',
+                'Tap Add bill to start.',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyLarge?.copyWith(color: AppColors.body),
               ),

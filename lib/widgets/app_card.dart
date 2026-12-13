@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 /// A white card with the app's 16px radius and soft two-layer shadow.
-/// Month rows use it now; the month tiles in #9 will too.
 class AppCard extends StatelessWidget {
   const AppCard({super.key, required this.child});
 
@@ -18,7 +17,7 @@ class AppCard extends StatelessWidget {
         boxShadow: cardShadow,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+        padding: const EdgeInsets.all(AppSpacing.s2xl),
         child: child,
       ),
     );

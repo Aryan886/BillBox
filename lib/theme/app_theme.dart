@@ -37,18 +37,20 @@ abstract final class AppRadius {
 
   /// Cards and sheets.
   static const card = 16.0;
+
+  /// Fully round ends: badges only, never buttons.
+  static const full = 9999.0;
 }
 
-/// Spacing scale, on a 4px base.
+/// Spacing scale, on a 4px base. Names match the design spec's tokens
+/// (s2xl is the spec's 2xl); only the steps the app uses are listed.
 abstract final class AppSpacing {
   static const xxs = 4.0;
   static const xs = 8.0;
   static const md = 12.0;
   static const lg = 16.0;
-  static const xl = 20.0;
-  static const xxl = 24.0;
-  static const xxxl = 32.0;
-  static const xxxxxl = 48.0;
+  static const s2xl = 24.0;
+  static const s5xl = 48.0;
 }
 
 /// The card shadow: a tight dark contact edge plus a faint wide glow.
@@ -68,15 +70,19 @@ const cardShadow = [
 ];
 
 /// Cal Sans is the display face: headings of 18px and up only, never in
-/// buttons or small labels. It is a variable font, so the weight has to be
-/// set through its 'wght' axis as well as fontWeight.
+/// buttons or small labels. It is a variable font: the weight is set on its
+/// 'wght' axis (pubspec declares the file as weight 600, so Flutter doesn't
+/// also fake-bold it), and 'opsz' picks the design drawn for that size.
 TextStyle _display(double size, double height, {double letterSpacing = 0}) {
   return TextStyle(
     fontFamily: 'Cal Sans',
     fontSize: size,
     height: height / size,
     fontWeight: FontWeight.w600,
-    fontVariations: const [FontVariation.weight(600)],
+    fontVariations: [
+      const FontVariation.weight(600),
+      FontVariation.opticalSize(size),
+    ],
     letterSpacing: letterSpacing,
     color: AppColors.ink,
   );
@@ -101,15 +107,13 @@ ThemeData buildAppTheme() {
     bodyMedium: _text(14, 20, FontWeight.w400, AppColors.body),
     bodySmall: _text(12, 16, FontWeight.w400, AppColors.body),
     labelLarge: _text(14, 20, FontWeight.w500, AppColors.ink), // buttons
-    labelMedium: _text(12, 16, FontWeight.w500, AppColors.ink),
-    labelSmall: _text(12, 16, FontWeight.w400, AppColors.body),
   );
 
   const buttonShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
   );
   const buttonPadding = EdgeInsets.symmetric(
-    horizontal: AppSpacing.xxl,
+    horizontal: AppSpacing.s2xl,
     vertical: AppSpacing.md,
   );
 
@@ -137,7 +141,6 @@ ThemeData buildAppTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      toolbarHeight: 64,
       titleTextStyle: textTheme.displayMedium,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -163,7 +166,6 @@ ThemeData buildAppTheme() {
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: AppColors.canvas,
-      surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -173,7 +175,6 @@ ThemeData buildAppTheme() {
     ),
     dialogTheme: const DialogThemeData(
       backgroundColor: AppColors.canvas,
-      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(AppRadius.card)),
       ),
@@ -184,32 +185,26 @@ ThemeData buildAppTheme() {
       contentTextStyle: textTheme.bodyMedium?.copyWith(color: AppColors.ink),
       actionTextColor: AppColors.primary,
       elevation: 2,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
-      ),
+      shape: buttonShape,
     ),
-    inputDecorationTheme: const InputDecorationTheme(
+    inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.canvas,
-      contentPadding: EdgeInsets.symmetric(
+      contentPadding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
+        vertical: AppSpacing.xs,
       ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
-        borderSide: BorderSide(color: AppColors.hairline),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
-        borderSide: BorderSide(color: AppColors.hairline),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
-        borderSide: BorderSide(color: AppColors.ink),
-      ),
+      border: _inputBorder(AppColors.hairline),
+      enabledBorder: _inputBorder(AppColors.hairline),
+      focusedBorder: _inputBorder(AppColors.ink),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: AppColors.ink,
     ),
   );
 }
+
+OutlineInputBorder _inputBorder(Color color) => OutlineInputBorder(
+  borderRadius: const BorderRadius.all(Radius.circular(AppRadius.button)),
+  borderSide: BorderSide(color: color),
+);
