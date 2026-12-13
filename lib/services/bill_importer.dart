@@ -7,6 +7,17 @@ import 'package:uuid/uuid.dart';
 import '../data/bill_repository.dart';
 import '../models/bill.dart';
 import '../models/year_month.dart';
+import '../utils/file_types.dart';
+
+/// Thrown when asked to import a file that is neither an image nor a PDF.
+class UnsupportedBillFileException implements Exception {
+  UnsupportedBillFileException(this.path);
+
+  final String path;
+
+  @override
+  String toString() => 'UnsupportedBillFileException: $path';
+}
 
 /// Turns the image at a path into JPEG bytes ready to store.
 /// The app uses [compressImageToJpeg]; tests pass a fake.
@@ -29,19 +40,27 @@ class BillImporter {
   final ImageCompressor _compressImage;
   final DateTime Function() _now;
 
-  /// Compresses the image at [sourcePath] and saves it as a bill in the
-  /// current month.
-  Future<Bill> importImage(
+  /// Saves the file at [sourcePath] as a bill filed under [month], with an
+  /// optional [note]. Images are compressed to JPEG; PDFs are copied as they
+  /// are. Throws [UnsupportedBillFileException] for any other file.
+  Future<Bill> importFile(
     String sourcePath, {
     required BillSource source,
+    required YearMonth month,
+    String? note,
   }) async {
-    final now = _now();
-    final month = YearMonth(now.year, now.month);
-    final id = const Uuid().v4();
-    // Stored with forward slashes whatever the OS, so the DB value is stable.
-    final relativePath = p.posix.join('bills', month.key, '$id.jpg');
+    final fileType = billFileTypeFor(sourcePath);
+    if (fileType == null) throw UnsupportedBillFileException(sourcePath);
 
-    final bytes = await _compressImage(sourcePath);
+    final now = _now();
+    final id = const Uuid().v4();
+    final extension = fileType == BillFileType.image ? 'jpg' : 'pdf';
+    // Stored with forward slashes whatever the OS, so the DB value is stable.
+    final relativePath = p.posix.join('bills', month.key, '$id.$extension');
+
+    final bytes = fileType == BillFileType.image
+        ? await _compressImage(sourcePath)
+        : await File(sourcePath).readAsBytes();
     final file = File(p.join(_docsDir.path, relativePath));
     await file.parent.create(recursive: true);
     await file.writeAsBytes(bytes);
@@ -50,8 +69,9 @@ class BillImporter {
       id: id,
       month: month,
       filePath: relativePath,
-      fileType: BillFileType.image,
+      fileType: fileType,
       source: source,
+      note: note,
       addedAt: now.millisecondsSinceEpoch,
       sizeBytes: bytes.length,
     );

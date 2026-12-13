@@ -3,6 +3,9 @@ class YearMonth {
   const YearMonth(this.year, this.month)
     : assert(month >= 1 && month <= 12, 'month must be 1-12');
 
+  /// The month that [date] falls in.
+  YearMonth.of(DateTime date) : this(date.year, date.month);
+
   final int year;
 
   /// 1 = January ... 12 = December.

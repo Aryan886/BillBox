@@ -54,10 +54,11 @@ void main() {
   }
 
   test('a gallery image is stored compressed as bills/YYYY-MM/<id>.jpg '
-      'in the current month', () async {
-    await importer.importImage(
+      'in the chosen month', () async {
+    await importer.importFile(
       await galleryImage(),
       source: BillSource.gallery,
+      month: dec2026,
     );
 
     final bill = (await repo.billsIn(dec2026)).single;
@@ -75,9 +76,10 @@ void main() {
 
   test('the bill survives the gallery original being deleted', () async {
     final original = await galleryImage();
-    final bill = await importer.importImage(
+    final bill = await importer.importFile(
       original,
       source: BillSource.gallery,
+      month: dec2026,
     );
 
     await File(original).delete();
@@ -93,7 +95,11 @@ void main() {
       await db.close(); // makes the repository insert fail
 
       await expectLater(
-        importer.importImage(original, source: BillSource.gallery),
+        importer.importFile(
+          original,
+          source: BillSource.gallery,
+          month: dec2026,
+        ),
         throwsA(anything),
       );
 
@@ -104,4 +110,59 @@ void main() {
       expect(leftovers, isEmpty);
     },
   );
+
+  test('a bill can be filed under any month, including a future one, '
+      'with a note', () async {
+    const apr2027 = YearMonth(2027, 4);
+
+    await importer.importFile(
+      await galleryImage(),
+      source: BillSource.camera,
+      month: apr2027,
+      note: 'Electricity',
+    );
+
+    final bill = (await repo.billsIn(apr2027)).single;
+    expect(bill.filePath, 'bills/2027-04/${bill.id}.jpg');
+    expect(bill.note, 'Electricity');
+    expect(bill.source, BillSource.camera);
+    expect(await repo.billsIn(dec2026), isEmpty);
+  });
+
+  test('a PDF is stored unchanged as bills/YYYY-MM/<id>.pdf', () async {
+    final pdf = File(p.join(tempDir.path, 'downloads', 'Invoice.pdf'));
+    await pdf.create(recursive: true);
+    await pdf.writeAsBytes([37, 80, 68, 70, 1, 2, 3]);
+
+    await importer.importFile(
+      pdf.path,
+      source: BillSource.file,
+      month: dec2026,
+    );
+
+    final bill = (await repo.billsIn(dec2026)).single;
+    expect(bill.filePath, 'bills/2026-12/${bill.id}.pdf');
+    expect(bill.fileType, BillFileType.pdf);
+    expect(bill.sizeBytes, 7);
+    expect(await File(p.join(docsDir.path, bill.filePath)).readAsBytes(), [
+      37,
+      80,
+      68,
+      70,
+      1,
+      2,
+      3,
+    ]);
+  });
+
+  test('an unsupported file is rejected and nothing is stored', () async {
+    final doc = File(p.join(tempDir.path, 'downloads', 'notes.docx'));
+    await doc.create(recursive: true);
+
+    await expectLater(
+      importer.importFile(doc.path, source: BillSource.file, month: dec2026),
+      throwsA(isA<UnsupportedBillFileException>()),
+    );
+    expect(await repo.billsIn(dec2026), isEmpty);
+  });
 }
