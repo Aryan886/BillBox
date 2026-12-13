@@ -54,13 +54,12 @@ class BillImporter {
 
     final now = _now();
     final id = const Uuid().v4();
-    final extension = fileType == BillFileType.image ? 'jpg' : 'pdf';
+    final (extension, bytes) = switch (fileType) {
+      BillFileType.image => ('jpg', await _compressImage(sourcePath)),
+      BillFileType.pdf => ('pdf', await File(sourcePath).readAsBytes()),
+    };
     // Stored with forward slashes whatever the OS, so the DB value is stable.
     final relativePath = p.posix.join('bills', month.key, '$id.$extension');
-
-    final bytes = fileType == BillFileType.image
-        ? await _compressImage(sourcePath)
-        : await File(sourcePath).readAsBytes();
     final file = File(p.join(_docsDir.path, relativePath));
     await file.parent.create(recursive: true);
     await file.writeAsBytes(bytes);

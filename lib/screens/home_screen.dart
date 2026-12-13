@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/providers.dart';
 import '../models/bill.dart';
 import '../models/year_month.dart';
+import '../services/pickers.dart';
 import '../utils/file_types.dart';
 import '../widgets/save_to_month_sheet.dart';
 
@@ -156,11 +157,17 @@ class HomeScreen extends ConsumerWidget {
     ref.invalidate(monthsProvider);
 
     final saved = paths.length - failed;
-    final message = failed == 0
-        ? 'Saved to ${target.month.label}'
-        : saved == 0
-        ? "Couldn't add the bill"
-        : '$saved saved, $failed failed';
+    final month = target.month.label;
+    final String message;
+    if (failed == 0) {
+      message = 'Saved to $month';
+    } else if (saved == 0) {
+      message = paths.length == 1
+          ? "Couldn't add the bill"
+          : "Couldn't add the bills";
+    } else {
+      message = '$saved saved to $month, $failed failed';
+    }
     messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 }

@@ -8,6 +8,7 @@ import 'package:billbox/main.dart';
 import 'package:billbox/models/bill.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:billbox/services/bill_importer.dart';
+import 'package:billbox/services/pickers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -233,7 +234,7 @@ void main() {
     await waitForSheet(tester);
     await tester.tap(find.text('Save to Dec 2026'));
 
-    await pumpUntilFound(tester, find.text('1 saved, 1 failed'));
+    await pumpUntilFound(tester, find.text('1 saved to Dec 2026, 1 failed'));
     await pumpUntilFound(tester, find.text('1 bill'));
   });
 

@@ -86,6 +86,8 @@ class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
             GridView.count(
               crossAxisCount: 3,
               shrinkWrap: true,
+              // The sheet itself scrolls; the grid must not grab the drag.
+              physics: const NeverScrollableScrollPhysics(),
               childAspectRatio: 2.5,
               children: [
                 for (final month in monthsInFy(_fy))
