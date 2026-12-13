@@ -78,7 +78,7 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
   }
 
   Future<void> _delete(Bill bill) async {
-    if (!await confirmDeleteBill(context)) return;
+    if (!await confirmDeleteBills(context)) return;
     await _run(
       () => ref.read(billStorageProvider).delete(bill),
       done: 'Bill deleted',

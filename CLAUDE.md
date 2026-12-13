@@ -8,7 +8,7 @@ Full original brief: PROJECT_BRIEF.md (if present).
 - Build one milestone at a time. Explain what each piece does and why before moving on.
 - Before each milestone, list the packages added, the `pubspec.yaml` changes and any Android config.
 - Prefer simple, readable code over clever abstractions.
-- Make sure you run a code-review after you commit some changes, then fix those issues and commit a new issue fixed version. 
+- Make sure you run a code-review after you commit some changes, then fix those issues and commit a new fixed version(after clarifying with me what needs to fixed and changes which you'll be making). 
 - Do not add unnecessary fallbacks, double same use case function
 
 ## v1 scope (everything except PDF export)
@@ -48,7 +48,7 @@ Full original brief: PROJECT_BRIEF.md (if present).
 | Database | `sqflite` (plain SQL, single `bills` table) |
 | Camera and gallery | `image_picker` |
 | Files and Save to device | `file_picker` |
-| Share-in | `receive_sharing_intent` (not added yet: issue #14 checks it is maintained, M5 adds it or a replacement) |
+| Share-in | `flutter_sharing_intent` (not added yet: M5 adds it; chosen over `receive_sharing_intent` in #14) |
 | Compression | `flutter_image_compress` |
 | PDF viewing and thumbnails | `pdfx` |
 | ZIP | `archive` |
