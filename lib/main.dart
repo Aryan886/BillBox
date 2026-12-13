@@ -30,9 +30,10 @@ Future<void> main() async {
     p.join(await getDatabasesPath(), 'billbox.db'),
   );
   final repository = BillRepository(db);
+  final docsDir = await getApplicationDocumentsDirectory();
   final importer = BillImporter(
     repository: repository,
-    docsDir: await getApplicationDocumentsDirectory(),
+    docsDir: docsDir,
     compressImage: compressImageToJpeg,
   );
 
@@ -43,6 +44,7 @@ Future<void> main() async {
       overrides: [
         billRepositoryProvider.overrideWithValue(repository),
         billImporterProvider.overrideWithValue(importer),
+        docsDirProvider.overrideWithValue(docsDir),
       ],
       child: const BillBoxApp(),
     ),

@@ -23,10 +23,10 @@ Future<List<String>> pickFromCamera() async {
   }
 }
 
-/// Opens the system gallery for one image (multi-select comes in #8).
+/// Opens the system gallery for any number of images.
 Future<List<String>> pickFromGallery() async {
-  final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
-  return [?picked?.path];
+  final picked = await ImagePicker().pickMultiImage();
+  return [for (final file in picked) file.path];
 }
 
 /// Opens the system file picker for any number of images and PDFs.

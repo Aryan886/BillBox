@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -8,7 +9,9 @@ import 'package:billbox/main.dart';
 import 'package:billbox/models/bill.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:billbox/services/bill_importer.dart';
+import 'package:billbox/services/pdf_thumbnail.dart';
 import 'package:billbox/services/pickers.dart';
+import 'package:billbox/widgets/bill_thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,32 +28,43 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   /// Widget tests run on a fake clock, but the database and file writes are
-  /// real I/O. This lets real time pass in small steps until [finder] shows up.
-  Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
-    for (var i = 0; i < 150 && finder.evaluate().isEmpty; i++) {
+  /// real I/O. This lets real time pass in small steps until [done] is true.
+  Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 150 && !done(); i++) {
       await tester.runAsync(
         () => Future.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump();
     }
+  }
+
+  /// [pumpUntil] [finder] finds exactly one widget.
+  Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
+    await pumpUntil(tester, () => finder.evaluate().isNotEmpty);
     expect(finder, findsOneWidget);
   }
 
+  /// [bills] are in the database before the app starts.
   Future<void> pumpApp(
     WidgetTester tester, {
     ImageCompressor? compressImage,
     FilesPicker? camera,
     FilesPicker? files,
+    PdfThumbnailRenderer? renderPdf,
+    List<Bill> bills = const [],
   }) async {
     await tester.runAsync(() async {
       db = await openBillDatabase(databaseFactoryFfi, inMemoryDatabasePath);
+      repo = BillRepository(db);
+      for (final bill in bills) {
+        await repo.add(bill);
+      }
       tempDir = await Directory.systemTemp.createTemp('billbox_home_test_');
       galleryPath = p.join(tempDir.path, 'IMG_0001.jpg');
       await File(galleryPath).writeAsBytes([1, 2, 3]);
       pdfPath = p.join(tempDir.path, 'Invoice.pdf');
       await File(pdfPath).writeAsBytes([37, 80, 68, 70]);
     });
-    repo = BillRepository(db);
     final importer = BillImporter(
       repository: repo,
       docsDir: tempDir,
@@ -64,6 +78,10 @@ void main() {
         overrides: [
           billRepositoryProvider.overrideWithValue(repo),
           billImporterProvider.overrideWithValue(importer),
+          docsDirProvider.overrideWithValue(tempDir),
+          renderPdfThumbnailProvider.overrideWithValue(
+            renderPdf ?? (path) async => Uint8List.fromList([7, 7, 7]),
+          ),
           clockProvider.overrideWithValue(() => DateTime(2026, 12, 13)),
           pickFromGalleryProvider.overrideWithValue(() async => [galleryPath]),
           pickFromCameraProvider.overrideWithValue(
@@ -76,6 +94,17 @@ void main() {
         child: const BillBoxApp(),
       ),
     );
+    // Thumbnails read their files with real I/O that only moves on when the
+    // test pumps. Let any read still open finish, or Windows refuses to
+    // delete tempDir in tearDown.
+    addTearDown(() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    });
   }
 
   tearDown(() async {
@@ -102,6 +131,113 @@ void main() {
     await waitForSheet(tester);
     await tester.tap(find.text('Save to Dec 2026'));
   }
+
+  /// A bill already stored in [month]; [addedAt] orders bills within it.
+  Bill storedBill(
+    YearMonth month, {
+    int addedAt = 0,
+    BillFileType type = BillFileType.image,
+  }) {
+    final id = '${month.key}-$addedAt';
+    final extension = type == BillFileType.pdf ? 'pdf' : 'jpg';
+    return Bill(
+      id: id,
+      month: month,
+      filePath: 'bills/${month.key}/$id.$extension',
+      fileType: type,
+      source: BillSource.gallery,
+      addedAt: addedAt,
+      sizeBytes: 1,
+    );
+  }
+
+  /// The texts sorted the way they read on screen: top to bottom, then
+  /// left to right.
+  List<String> inReadingOrder(WidgetTester tester, List<String> texts) {
+    Offset at(String text) => tester.getTopLeft(find.text(text));
+    return [...texts]..sort((a, b) {
+      final dy = at(a).dy.compareTo(at(b).dy);
+      return dy != 0 ? dy : at(a).dx.compareTo(at(b).dx);
+    });
+  }
+
+  /// A tall screen, so every home section is laid out at once.
+  void useTallScreen(WidgetTester tester) {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  testWidgets('months are grouped into FY sections, newest first, two '
+      'month tiles per row', (tester) async {
+    useTallScreen(tester);
+    await pumpApp(
+      tester,
+      bills: [
+        storedBill(const YearMonth(2026, 3)),
+        storedBill(const YearMonth(2026, 4)),
+        storedBill(const YearMonth(2026, 12)),
+        storedBill(const YearMonth(2027, 1)),
+      ],
+    );
+    await pumpUntilFound(tester, find.text('FY 2026–27'));
+
+    expect(
+      inReadingOrder(tester, [
+        'Mar 2026', 'FY 2025–26', 'Apr 2026', //
+        'Dec 2026', 'FY 2026–27', 'Jan 2027',
+      ]),
+      [
+        'FY 2026–27', 'Jan 2027', 'Dec 2026', 'Apr 2026', //
+        'FY 2025–26', 'Mar 2026',
+      ],
+    );
+    // Jan and Dec share the first row; Apr starts the second.
+    final janTop = tester.getTopLeft(find.text('Jan 2027')).dy;
+    expect(tester.getTopLeft(find.text('Dec 2026')).dy, janTop);
+    expect(tester.getTopLeft(find.text('Apr 2026')).dy, greaterThan(janTop));
+  });
+
+  /// The file an [Image] widget shows (Image.file, possibly resized).
+  String shownFile(Image image) {
+    var provider = image.image;
+    if (provider is ResizeImage) provider = provider.imageProvider;
+    return (provider as FileImage).file.path;
+  }
+
+  testWidgets("a month tile's thumbnail is its most recently added bill", (
+    tester,
+  ) async {
+    const dec = YearMonth(2026, 12);
+    final newest = storedBill(dec, addedAt: 2);
+    await pumpApp(
+      tester,
+      bills: [storedBill(dec, addedAt: 1), newest, storedBill(dec)],
+    );
+    await pumpUntilFound(tester, find.text('3 bills'));
+
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(
+      p.equals(shownFile(image), p.join(tempDir.path, newest.filePath)),
+      isTrue,
+    );
+  });
+
+  testWidgets('a month whose newest bill is a PDF shows a PDF badge', (
+    tester,
+  ) async {
+    const dec = YearMonth(2026, 12);
+    await pumpApp(
+      tester,
+      bills: [
+        storedBill(dec, addedAt: 1),
+        storedBill(dec, addedAt: 2, type: BillFileType.pdf),
+      ],
+    );
+    await pumpUntilFound(tester, find.text('2 bills'));
+
+    expect(find.text('PDF'), findsOneWidget);
+  });
 
   testWidgets('with no bills, home says so', (tester) async {
     await pumpApp(tester);
@@ -238,6 +374,54 @@ void main() {
     await pumpUntilFound(tester, find.text('1 bill'));
   });
 
+  testWidgets('a batch is saved one file at a time behind a '
+      '"Saving n of N…" dialog', (tester) async {
+    // Each compression waits until the test lets it finish.
+    final gates = <Completer<Uint8List>>[];
+    await pumpApp(
+      tester,
+      files: () async => [galleryPath, galleryPath, galleryPath],
+      compressImage: (path) {
+        gates.add(Completer<Uint8List>());
+        return gates.last.future;
+      },
+    );
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Files');
+    await waitForSheet(tester);
+    await tester.tap(find.text('Save to Dec 2026'));
+
+    await pumpUntilFound(tester, find.text('Saving 1 of 3…'));
+    expect(gates, hasLength(1)); // the next file waits for this one
+    gates.last.complete(Uint8List.fromList([1]));
+    await pumpUntilFound(tester, find.text('Saving 2 of 3…'));
+    gates.last.complete(Uint8List.fromList([2]));
+    await pumpUntilFound(tester, find.text('Saving 3 of 3…'));
+    gates.last.complete(Uint8List.fromList([3]));
+
+    await pumpUntilFound(tester, find.text('Saved to Dec 2026'));
+    expect(find.textContaining('Saving'), findsNothing);
+    await pumpUntilFound(tester, find.text('3 bills'));
+  });
+
+  testWidgets('the back button does not close the saving dialog', (
+    tester,
+  ) async {
+    final gate = Completer<Uint8List>();
+    await pumpApp(tester, compressImage: (path) => gate.future);
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await addFromGallery(tester);
+    await pumpUntilFound(tester, find.text('Saving 1 of 1…'));
+    await tester.binding.handlePopRoute(); // Android back
+    await tester.pump();
+
+    expect(find.text('Saving 1 of 1…'), findsOneWidget);
+    gate.complete(Uint8List.fromList([1]));
+    await pumpUntilFound(tester, find.text('Saved to Dec 2026'));
+  });
+
   testWidgets('cancelling the Save to month sheet saves nothing', (
     tester,
   ) async {
@@ -254,5 +438,122 @@ void main() {
       () => repo.billsIn(const YearMonth(2026, 12)),
     );
     expect(bills, isEmpty);
+  });
+
+  group('month screen', () {
+    /// Waits for the month screen titled [title] to open and load its bills.
+    Future<void> openedMonthScreen(WidgetTester tester, String title) async {
+      await pumpUntilFound(
+        tester,
+        find.descendant(of: find.byType(AppBar), matching: find.text(title)),
+      );
+      await pumpUntil(
+        tester,
+        () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
+      );
+      await tester.pumpAndSettle(); // finish the page transition
+    }
+
+    const dec = YearMonth(2026, 12);
+    const nov = YearMonth(2026, 11);
+
+    testWidgets("tapping a month tile shows that month's bills, three per "
+        'row', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          for (var i = 0; i < 4; i++) storedBill(dec, addedAt: i),
+          storedBill(nov),
+        ],
+      );
+      await pumpUntilFound(tester, find.text('4 bills'));
+
+      await tester.tap(find.text('Dec 2026'));
+      await openedMonthScreen(tester, 'Dec 2026');
+
+      final tops = [
+        for (final element in find.byType(BillThumbnail).evaluate())
+          tester.getTopLeft(find.byWidget(element.widget)).dy,
+      ]..sort();
+      expect(tops, hasLength(4));
+      expect(tops[1], tops[0]);
+      expect(tops[2], tops[0]);
+      expect(tops[3], greaterThan(tops[0]));
+    });
+
+    testWidgets('a PDF shows its rendered first page and a PDF badge', (
+      tester,
+    ) async {
+      final firstPage = Uint8List.fromList([1, 2, 3, 4]);
+      await pumpApp(
+        tester,
+        bills: [storedBill(dec, type: BillFileType.pdf)],
+        renderPdf: (path) async => firstPage,
+      );
+      await pumpUntilFound(tester, find.text('1 bill'));
+
+      await tester.tap(find.text('Dec 2026'));
+      await openedMonthScreen(tester, 'Dec 2026');
+
+      final image = tester.widget<Image>(
+        find.descendant(
+          of: find.byType(BillThumbnail),
+          matching: find.byType(Image),
+        ),
+      );
+      expect((image.image as MemoryImage).bytes, firstPage);
+      expect(find.text('PDF'), findsOneWidget);
+    });
+
+    testWidgets('"+" on a month screen saves into that month, and its grid '
+        'shows the new bill', (tester) async {
+      await pumpApp(tester, bills: [storedBill(nov)]);
+      await pumpUntilFound(tester, find.text('1 bill'));
+      await tester.tap(find.text('Nov 2026'));
+      await openedMonthScreen(tester, 'Nov 2026');
+
+      await openAddOption(tester, 'Gallery');
+      await pumpUntilFound(tester, find.text('Save to Nov 2026'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save to Nov 2026'));
+
+      await pumpUntil(
+        tester,
+        () => find.byType(BillThumbnail).evaluate().length == 2,
+      );
+      expect(find.byType(BillThumbnail), findsNWidgets(2));
+    });
+
+    testWidgets("the snackbar's View opens the month the bills were saved to", (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+
+      await addFromGallery(tester);
+      await pumpUntilFound(tester, find.text('Saved to Dec 2026'));
+      await tester.pumpAndSettle(); // the saving dialog finishes fading out
+      await tester.tap(find.text('View'));
+      await openedMonthScreen(tester, 'Dec 2026');
+
+      expect(find.byType(BillThumbnail), findsOneWidget);
+    });
+
+    testWidgets('saving to the month already open has no View action', (
+      tester,
+    ) async {
+      await pumpApp(tester, bills: [storedBill(nov)]);
+      await pumpUntilFound(tester, find.text('1 bill'));
+      await tester.tap(find.text('Nov 2026'));
+      await openedMonthScreen(tester, 'Nov 2026');
+
+      await openAddOption(tester, 'Gallery');
+      await pumpUntilFound(tester, find.text('Save to Nov 2026'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save to Nov 2026'));
+
+      await pumpUntilFound(tester, find.text('Saved to Nov 2026'));
+      expect(find.text('View'), findsNothing);
+    });
   });
 }
