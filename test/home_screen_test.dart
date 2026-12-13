@@ -8,6 +8,7 @@ import 'package:billbox/data/providers.dart';
 import 'package:billbox/main.dart';
 import 'package:billbox/models/bill.dart';
 import 'package:billbox/models/year_month.dart';
+import 'package:billbox/screens/bill_viewer_screen.dart';
 import 'package:billbox/services/bill_importer.dart';
 import 'package:billbox/services/pdf_thumbnail.dart';
 import 'package:billbox/services/pickers.dart';
@@ -137,6 +138,7 @@ void main() {
     YearMonth month, {
     int addedAt = 0,
     BillFileType type = BillFileType.image,
+    String? note,
   }) {
     final id = '${month.key}-$addedAt';
     final extension = type == BillFileType.pdf ? 'pdf' : 'jpg';
@@ -146,6 +148,7 @@ void main() {
       filePath: 'bills/${month.key}/$id.$extension',
       fileType: type,
       source: BillSource.gallery,
+      note: note,
       addedAt: addedAt,
       sizeBytes: 1,
     );
@@ -554,6 +557,89 @@ void main() {
 
       await pumpUntilFound(tester, find.text('Saved to Nov 2026'));
       expect(find.text('View'), findsNothing);
+    });
+
+    testWidgets('each bill is labelled with its note, or the day it was '
+        'added if it has none', (tester) async {
+      final dec12 = DateTime(2026, 12, 12, 10).millisecondsSinceEpoch;
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: dec12, note: 'Electricity'),
+          storedBill(dec, addedAt: dec12 + 1),
+        ],
+      );
+      await pumpUntilFound(tester, find.text('2 bills'));
+
+      await tester.tap(find.text('Dec 2026'));
+      await openedMonthScreen(tester, 'Dec 2026');
+
+      expect(find.text('Electricity'), findsOneWidget);
+      expect(find.text('12 Dec'), findsOneWidget);
+    });
+  });
+
+  group('viewer', () {
+    const dec = YearMonth(2026, 12);
+
+    /// Opens Dec 2026 and taps the bill labelled [label].
+    Future<void> openBill(WidgetTester tester, String label) async {
+      await pumpUntilFound(tester, find.text('Dec 2026'));
+      await tester.tap(find.text('Dec 2026'));
+      await pumpUntilFound(tester, find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    /// The viewer's title: the open bill's label.
+    String viewerTitle(WidgetTester tester) => tester
+        .widget<Text>(
+          find.descendant(of: find.byType(AppBar), matching: find.byType(Text)),
+        )
+        .data!;
+
+    testWidgets("tapping a bill opens it full screen, titled with its note", (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: 1, note: 'Electricity'),
+          storedBill(dec, addedAt: 2, note: 'Rent'),
+        ],
+      );
+      await openBill(tester, 'Rent');
+
+      expect(find.byType(BillViewerScreen), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(viewerTitle(tester), 'Rent');
+    });
+
+    testWidgets("swiping sideways moves through the month's bills in order", (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: 1, note: 'Electricity'),
+          storedBill(dec, addedAt: 2, note: 'Rent'),
+          storedBill(dec, addedAt: 3, note: 'Petrol'),
+        ],
+      );
+      await openBill(tester, 'Electricity');
+
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), 'Rent');
+
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), 'Petrol');
+
+      await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), 'Rent');
     });
   });
 }

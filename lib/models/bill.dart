@@ -37,6 +37,15 @@ class Bill {
 
   final int sizeBytes;
 
+  /// What the bill is called on screen: its note ("Electricity"), or the
+  /// day it was added ("12 Dec") when it has none. Display only: the stored
+  /// file keeps its `<id>.jpg|.pdf` name.
+  String get label {
+    if (note case final note?) return note;
+    final added = DateTime.fromMillisecondsSinceEpoch(addedAt);
+    return '${added.day} ${YearMonth.of(added).shortName}';
+  }
+
   /// Converts to a row for the `bills` table. Enums are stored by name.
   Map<String, Object?> toMap() => {
     'id': id,
