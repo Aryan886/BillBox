@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -10,10 +12,18 @@ import 'data/providers.dart';
 import 'screens/home_screen.dart';
 import 'services/bill_importer.dart';
 import 'services/image_compressor.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   // Needed before using plugins (sqflite) ahead of runApp.
   WidgetsFlutterBinding.ensureInitialized();
+
+  // The OFL requires shipping the font's licence; this lists it on the
+  // app's licences page.
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('assets/fonts/CalSans-OFL.txt');
+    yield LicenseEntryWithLineBreaks(['Cal Sans'], text);
+  });
 
   final db = await openBillDatabase(
     databaseFactory,
@@ -46,9 +56,7 @@ class BillBoxApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'BillBox',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
-      ),
+      theme: buildAppTheme(),
       home: const HomeScreen(),
     );
   }
