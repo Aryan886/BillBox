@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -236,6 +237,54 @@ void main() {
 
     await pumpUntilFound(tester, find.text('1 saved to Dec 2026, 1 failed'));
     await pumpUntilFound(tester, find.text('1 bill'));
+  });
+
+  testWidgets('a batch is saved one file at a time behind a '
+      '"Saving n of N…" dialog', (tester) async {
+    // Each compression waits until the test lets it finish.
+    final gates = <Completer<Uint8List>>[];
+    await pumpApp(
+      tester,
+      files: () async => [galleryPath, galleryPath, galleryPath],
+      compressImage: (path) {
+        gates.add(Completer<Uint8List>());
+        return gates.last.future;
+      },
+    );
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Files');
+    await waitForSheet(tester);
+    await tester.tap(find.text('Save to Dec 2026'));
+
+    await pumpUntilFound(tester, find.text('Saving 1 of 3…'));
+    expect(gates, hasLength(1)); // the next file waits for this one
+    gates.last.complete(Uint8List.fromList([1]));
+    await pumpUntilFound(tester, find.text('Saving 2 of 3…'));
+    gates.last.complete(Uint8List.fromList([2]));
+    await pumpUntilFound(tester, find.text('Saving 3 of 3…'));
+    gates.last.complete(Uint8List.fromList([3]));
+
+    await pumpUntilFound(tester, find.text('Saved to Dec 2026'));
+    expect(find.textContaining('Saving'), findsNothing);
+    await pumpUntilFound(tester, find.text('3 bills'));
+  });
+
+  testWidgets('the back button does not close the saving dialog', (
+    tester,
+  ) async {
+    final gate = Completer<Uint8List>();
+    await pumpApp(tester, compressImage: (path) => gate.future);
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await addFromGallery(tester);
+    await pumpUntilFound(tester, find.text('Saving 1 of 1…'));
+    await tester.binding.handlePopRoute(); // Android back
+    await tester.pump();
+
+    expect(find.text('Saving 1 of 1…'), findsOneWidget);
+    gate.complete(Uint8List.fromList([1]));
+    await pumpUntilFound(tester, find.text('Saved to Dec 2026'));
   });
 
   testWidgets('cancelling the Save to month sheet saves nothing', (

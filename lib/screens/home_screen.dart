@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -154,8 +155,20 @@ class HomeScreen extends ConsumerWidget {
     );
     if (target == null) return; // cancelled: save nothing
 
+    if (!context.mounted) return;
+    final navigator = Navigator.of(context);
+    // Which file is being saved, 1-based. The dialog rebuilds when it changes.
+    final current = ValueNotifier(1);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _SavingDialog(current: current, total: paths.length),
+    );
+
+    // One file at a time, so only one image is ever in memory.
     var failed = 0;
-    for (final path in paths) {
+    for (final (i, path) in paths.indexed) {
+      current.value = i + 1;
       try {
         await importer.importFile(
           path,
@@ -167,6 +180,8 @@ class HomeScreen extends ConsumerWidget {
         failed++;
       }
     }
+    navigator.pop(); // closes the progress dialog
+    current.dispose();
     // The bills are saved either way; only refresh a screen that still exists.
     if (context.mounted) ref.invalidate(monthsProvider);
 
@@ -184,6 +199,35 @@ class HomeScreen extends ConsumerWidget {
     }
     // TODO(#10): add a "View" action that opens the month screen.
     messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+/// Shown while a batch saves: "Saving 12 of 50…". Blocking: tapping outside
+/// (barrierDismissible: false in [showDialog]) and the back button do
+/// nothing. The save loop closes it when it's done.
+class _SavingDialog extends StatelessWidget {
+  const _SavingDialog({required this.current, required this.total});
+
+  final ValueListenable<int> current;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(width: AppSpacing.s2xl),
+            ValueListenableBuilder(
+              valueListenable: current,
+              builder: (context, n, _) => Text('Saving $n of $total…'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
