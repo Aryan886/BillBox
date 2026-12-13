@@ -9,7 +9,9 @@ import 'package:billbox/main.dart';
 import 'package:billbox/models/bill.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:billbox/services/bill_importer.dart';
+import 'package:billbox/services/pdf_thumbnail.dart';
 import 'package:billbox/services/pickers.dart';
+import 'package:billbox/widgets/bill_thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,14 +28,19 @@ void main() {
   setUpAll(sqfliteFfiInit);
 
   /// Widget tests run on a fake clock, but the database and file writes are
-  /// real I/O. This lets real time pass in small steps until [finder] shows up.
-  Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
-    for (var i = 0; i < 150 && finder.evaluate().isEmpty; i++) {
+  /// real I/O. This lets real time pass in small steps until [done] is true.
+  Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 150 && !done(); i++) {
       await tester.runAsync(
         () => Future.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump();
     }
+  }
+
+  /// [pumpUntil] [finder] finds exactly one widget.
+  Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
+    await pumpUntil(tester, () => finder.evaluate().isNotEmpty);
     expect(finder, findsOneWidget);
   }
 
@@ -43,6 +50,7 @@ void main() {
     ImageCompressor? compressImage,
     FilesPicker? camera,
     FilesPicker? files,
+    PdfThumbnailRenderer? renderPdf,
     List<Bill> bills = const [],
   }) async {
     await tester.runAsync(() async {
@@ -71,6 +79,9 @@ void main() {
           billRepositoryProvider.overrideWithValue(repo),
           billImporterProvider.overrideWithValue(importer),
           docsDirProvider.overrideWithValue(tempDir),
+          renderPdfThumbnailProvider.overrideWithValue(
+            renderPdf ?? (path) async => Uint8List.fromList([7, 7, 7]),
+          ),
           clockProvider.overrideWithValue(() => DateTime(2026, 12, 13)),
           pickFromGalleryProvider.overrideWithValue(() async => [galleryPath]),
           pickFromCameraProvider.overrideWithValue(
@@ -427,5 +438,122 @@ void main() {
       () => repo.billsIn(const YearMonth(2026, 12)),
     );
     expect(bills, isEmpty);
+  });
+
+  group('month screen', () {
+    /// Waits for the month screen titled [title] to open and load its bills.
+    Future<void> openedMonthScreen(WidgetTester tester, String title) async {
+      await pumpUntilFound(
+        tester,
+        find.descendant(of: find.byType(AppBar), matching: find.text(title)),
+      );
+      await pumpUntil(
+        tester,
+        () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
+      );
+      await tester.pumpAndSettle(); // finish the page transition
+    }
+
+    const dec = YearMonth(2026, 12);
+    const nov = YearMonth(2026, 11);
+
+    testWidgets("tapping a month tile shows that month's bills, three per "
+        'row', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          for (var i = 0; i < 4; i++) storedBill(dec, addedAt: i),
+          storedBill(nov),
+        ],
+      );
+      await pumpUntilFound(tester, find.text('4 bills'));
+
+      await tester.tap(find.text('Dec 2026'));
+      await openedMonthScreen(tester, 'Dec 2026');
+
+      final tops = [
+        for (final element in find.byType(BillThumbnail).evaluate())
+          tester.getTopLeft(find.byWidget(element.widget)).dy,
+      ]..sort();
+      expect(tops, hasLength(4));
+      expect(tops[1], tops[0]);
+      expect(tops[2], tops[0]);
+      expect(tops[3], greaterThan(tops[0]));
+    });
+
+    testWidgets('a PDF shows its rendered first page and a PDF badge', (
+      tester,
+    ) async {
+      final firstPage = Uint8List.fromList([1, 2, 3, 4]);
+      await pumpApp(
+        tester,
+        bills: [storedBill(dec, type: BillFileType.pdf)],
+        renderPdf: (path) async => firstPage,
+      );
+      await pumpUntilFound(tester, find.text('1 bill'));
+
+      await tester.tap(find.text('Dec 2026'));
+      await openedMonthScreen(tester, 'Dec 2026');
+
+      final image = tester.widget<Image>(
+        find.descendant(
+          of: find.byType(BillThumbnail),
+          matching: find.byType(Image),
+        ),
+      );
+      expect((image.image as MemoryImage).bytes, firstPage);
+      expect(find.text('PDF'), findsOneWidget);
+    });
+
+    testWidgets('"+" on a month screen saves into that month, and its grid '
+        'shows the new bill', (tester) async {
+      await pumpApp(tester, bills: [storedBill(nov)]);
+      await pumpUntilFound(tester, find.text('1 bill'));
+      await tester.tap(find.text('Nov 2026'));
+      await openedMonthScreen(tester, 'Nov 2026');
+
+      await openAddOption(tester, 'Gallery');
+      await pumpUntilFound(tester, find.text('Save to Nov 2026'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save to Nov 2026'));
+
+      await pumpUntil(
+        tester,
+        () => find.byType(BillThumbnail).evaluate().length == 2,
+      );
+      expect(find.byType(BillThumbnail), findsNWidgets(2));
+    });
+
+    testWidgets("the snackbar's View opens the month the bills were saved to", (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await pumpUntilFound(tester, find.text('No bills yet'));
+
+      await addFromGallery(tester);
+      await pumpUntilFound(tester, find.text('Saved to Dec 2026'));
+      await tester.pumpAndSettle(); // the saving dialog finishes fading out
+      await tester.tap(find.text('View'));
+      await openedMonthScreen(tester, 'Dec 2026');
+
+      expect(find.byType(BillThumbnail), findsOneWidget);
+    });
+
+    testWidgets('saving to the month already open has no View action', (
+      tester,
+    ) async {
+      await pumpApp(tester, bills: [storedBill(nov)]);
+      await pumpUntilFound(tester, find.text('1 bill'));
+      await tester.tap(find.text('Nov 2026'));
+      await openedMonthScreen(tester, 'Nov 2026');
+
+      await openAddOption(tester, 'Gallery');
+      await pumpUntilFound(tester, find.text('Save to Nov 2026'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save to Nov 2026'));
+
+      await pumpUntilFound(tester, find.text('Saved to Nov 2026'));
+      expect(find.text('View'), findsNothing);
+    });
   });
 }

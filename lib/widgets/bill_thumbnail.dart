@@ -9,7 +9,7 @@ import '../models/bill.dart';
 import '../theme/app_theme.dart';
 
 /// A small preview of [bill] that fills its box: the photo cropped to fit,
-/// or for a PDF a document icon with a "PDF" badge in the corner.
+/// or for a PDF its first page with a "PDF" badge in the corner.
 /// Used by the home screen's month tiles and the month screen's grid.
 class BillThumbnail extends ConsumerWidget {
   const BillThumbnail({super.key, required this.bill});
@@ -31,11 +31,22 @@ class BillThumbnail extends ConsumerWidget {
             Icons.broken_image_outlined,
           ),
         ),
-        BillFileType.pdf => const Stack(
+        BillFileType.pdf => Stack(
           fit: StackFit.expand,
           children: [
-            _Placeholder(Icons.picture_as_pdf_outlined),
-            Positioned(
+            // The document icon shows while page 1 renders, or if it can't.
+            switch (ref.watch(pdfThumbnailProvider(file.path)).value) {
+              final firstPage? => Image.memory(
+                firstPage,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter, // keep the page's header
+                errorBuilder: (_, _, _) => const _Placeholder(
+                  Icons.picture_as_pdf_outlined,
+                ),
+              ),
+              null => const _Placeholder(Icons.picture_as_pdf_outlined),
+            },
+            const Positioned(
               top: AppSpacing.xs,
               right: AppSpacing.xs,
               child: _PdfBadge(),

@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/bill.dart';
 import '../models/month_summary.dart';
+import '../models/year_month.dart';
 import '../services/bill_importer.dart';
+import '../services/pdf_thumbnail.dart';
 import '../services/pickers.dart';
 import 'bill_repository.dart';
 
@@ -38,8 +42,31 @@ final pickFromCameraProvider = Provider<FilesPicker>((ref) => pickFromCamera);
 final pickFromGalleryProvider = Provider<FilesPicker>((ref) => pickFromGallery);
 final pickFromFilesProvider = Provider<FilesPicker>((ref) => pickFromFiles);
 
+/// Renders PDF first pages. A provider so widget tests can fake pdfx.
+final renderPdfThumbnailProvider = Provider<PdfThumbnailRenderer>(
+  (ref) => renderPdfThumbnail,
+);
+
+/// The rendered first page of the PDF at an absolute path. Kept once
+/// rendered, so scrolling back to a PDF doesn't render it again.
+final pdfThumbnailProvider = FutureProvider.family<Uint8List?, String>((
+  ref,
+  path,
+) {
+  return ref.watch(renderPdfThumbnailProvider)(path);
+});
+
 /// Month folders for the home screen. Screens call
 /// `ref.invalidate(monthsProvider)` after changing bills so it reloads.
 final monthsProvider = FutureProvider<List<MonthSummary>>((ref) {
   return ref.watch(billRepositoryProvider).months();
+});
+
+/// The bills of one month, for the month screen. Like [monthsProvider],
+/// invalidate it after changing that month's bills.
+final billsInMonthProvider = FutureProvider.family<List<Bill>, YearMonth>((
+  ref,
+  month,
+) {
+  return ref.watch(billRepositoryProvider).billsIn(month);
 });
