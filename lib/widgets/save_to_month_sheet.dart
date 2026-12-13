@@ -134,8 +134,9 @@ class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
   }
 }
 
-/// One month in the grid: white with a hairline border, black when selected
-/// (the spec's only strong colour), 8px corners like other controls.
+/// One month in the grid: white with a hairline border; when selected, a soft
+/// grey fill with an ink border. Black stays reserved for the Save button,
+/// the sheet's main action. 8px corners like other controls.
 class _MonthTile extends StatelessWidget {
   const _MonthTile({
     required this.label,
@@ -149,23 +150,23 @@ class _MonthTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelLarge
-        ?.copyWith(color: selected ? AppColors.onPrimary : AppColors.ink);
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? AppColors.primary : AppColors.canvas,
+        color: selected ? AppColors.canvasSoft : AppColors.canvas,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.button),
-          side: BorderSide(
-            color: selected ? AppColors.primary : AppColors.hairline,
-          ),
+          side: selected
+              ? const BorderSide(color: AppColors.ink, width: 1.5)
+              : const BorderSide(color: AppColors.hairline),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Center(child: Text(label, style: style)),
+          child: Center(
+            child: Text(label, style: Theme.of(context).textTheme.labelLarge),
+          ),
         ),
       ),
     );

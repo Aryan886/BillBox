@@ -167,7 +167,8 @@ class HomeScreen extends ConsumerWidget {
         failed++;
       }
     }
-    ref.invalidate(monthsProvider);
+    // The bills are saved either way; only refresh a screen that still exists.
+    if (context.mounted) ref.invalidate(monthsProvider);
 
     final saved = paths.length - failed;
     final month = target.month.label;
@@ -181,6 +182,7 @@ class HomeScreen extends ConsumerWidget {
     } else {
       message = '$saved saved to $month, $failed failed';
     }
+    // TODO(#10): add a "View" action that opens the month screen.
     messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 }
