@@ -22,7 +22,7 @@ void main() {
   /// Widget tests run on a fake clock, but the database and file writes are
   /// real I/O. This lets real time pass in small steps until [finder] shows up.
   Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
-    for (var i = 0; i < 50 && finder.evaluate().isEmpty; i++) {
+    for (var i = 0; i < 150 && finder.evaluate().isEmpty; i++) {
       await tester.runAsync(
         () => Future.delayed(const Duration(milliseconds: 20)),
       );
@@ -31,7 +31,10 @@ void main() {
     expect(finder, findsOneWidget);
   }
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    ImageCompressor? compressImage,
+  }) async {
     await tester.runAsync(() async {
       db = await openBillDatabase(databaseFactoryFfi, inMemoryDatabasePath);
       tempDir = await Directory.systemTemp.createTemp('billbox_home_test_');
@@ -42,7 +45,8 @@ void main() {
     final importer = BillImporter(
       repository: repo,
       docsDir: tempDir,
-      compressImage: (path) async => Uint8List.fromList([4, 5, 6]),
+      compressImage:
+          compressImage ?? (path) async => Uint8List.fromList([4, 5, 6]),
       now: () => DateTime(2026, 12, 13),
     );
 
@@ -86,5 +90,20 @@ void main() {
 
     await addFromGallery(tester);
     await pumpUntilFound(tester, find.text('2 bills'));
+  });
+
+  testWidgets('a bill that fails to save shows a message and adds nothing', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      compressImage: (path) async => throw Exception('unreadable image'),
+    );
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await addFromGallery(tester);
+
+    await pumpUntilFound(tester, find.text("Couldn't add the bill"));
+    expect(find.text('No bills yet'), findsOneWidget);
   });
 }

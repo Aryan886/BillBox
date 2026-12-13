@@ -43,7 +43,7 @@ class BillImporter {
 
     final bytes = await _compressImage(sourcePath);
     final file = File(p.join(_docsDir.path, relativePath));
-    await file.create(recursive: true);
+    await file.parent.create(recursive: true);
     await file.writeAsBytes(bytes);
 
     final bill = Bill(
@@ -55,7 +55,13 @@ class BillImporter {
       addedAt: now.millisecondsSinceEpoch,
       sizeBytes: bytes.length,
     );
-    await _repository.add(bill);
+    try {
+      await _repository.add(bill);
+    } catch (_) {
+      // A file with no DB row would never be shown or exported: remove it.
+      await file.delete();
+      rethrow;
+    }
     return bill;
   }
 }

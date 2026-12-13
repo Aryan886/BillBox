@@ -56,20 +56,29 @@ class HomeScreen extends ConsumerWidget {
           title: const Text('Gallery'),
           onTap: () {
             Navigator.pop(sheetContext);
-            _addFromGallery(ref);
+            _addFromGallery(context, ref);
           },
         ),
       ),
     );
   }
 
-  Future<void> _addFromGallery(WidgetRef ref) async {
+  Future<void> _addFromGallery(BuildContext context, WidgetRef ref) async {
+    // Grabbed before any await, so we never use context after the gap.
+    final messenger = ScaffoldMessenger.of(context);
     final path = await ref.read(pickGalleryImageProvider)();
     if (path == null) return; // user backed out of the picker
 
-    await ref
-        .read(billImporterProvider)
-        .importImage(path, source: BillSource.gallery);
+    try {
+      await ref
+          .read(billImporterProvider)
+          .importImage(path, source: BillSource.gallery);
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text("Couldn't add the bill")),
+      );
+      return;
+    }
     ref.invalidate(monthsProvider);
   }
 }

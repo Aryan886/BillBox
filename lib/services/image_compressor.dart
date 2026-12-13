@@ -9,9 +9,14 @@ const maxLongEdge = 1600;
 
 /// The size an image of [width] x [height] is stored at: scaled down so its
 /// long edge is at most [maxLongEdge], same shape, never scaled up.
+///
+/// Sides are rounded down (but kept at least 1px): the plugin derives its
+/// scale from the short side, so rounding it up would push the long edge
+/// a few pixels past [maxLongEdge].
 ({int width, int height}) resizeTarget(int width, int height) {
   final scale = min(1.0, maxLongEdge / max(width, height));
-  return (width: (width * scale).round(), height: (height * scale).round());
+  int scaled(int side) => max(1, (side * scale).floor());
+  return (width: scaled(width), height: scaled(height));
 }
 
 /// Re-encodes the image at [sourcePath] (JPEG, PNG, HEIC...) as a JPEG,
@@ -23,7 +28,7 @@ Future<Uint8List> compressImageToJpeg(String sourcePath) async {
 
   // The plugin shrinks by min(width / minWidth, height / minHeight) and never
   // enlarges. Passing the target's short side for both makes that ratio
-  // exactly long edge / 1600, for portrait and landscape alike. (Passing 1600
+  // at least long edge / 1600, for portrait and landscape alike. (Passing 1600
   // for both would leave a 4000x3000 photo at 2133x1600.)
   final shortSide = min(target.width, target.height);
   final bytes = await FlutterImageCompress.compressWithFile(
@@ -42,9 +47,12 @@ Future<Uint8List> compressImageToJpeg(String sourcePath) async {
 /// Reads only the image header to get its pixel size, without decoding it.
 Future<({int width, int height})> _imageSize(String path) async {
   final buffer = await ui.ImmutableBuffer.fromFilePath(path);
-  final descriptor = await ui.ImageDescriptor.encoded(buffer);
-  final size = (width: descriptor.width, height: descriptor.height);
-  descriptor.dispose();
-  buffer.dispose();
-  return size;
+  try {
+    final descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final size = (width: descriptor.width, height: descriptor.height);
+    descriptor.dispose();
+    return size;
+  } finally {
+    buffer.dispose();
+  }
 }

@@ -85,4 +85,23 @@ void main() {
     expect(bill.filePath, isNot(contains('gallery')));
     expect(await File(p.join(docsDir.path, bill.filePath)).exists(), isTrue);
   });
+
+  test(
+    'if the bill cannot be recorded, no stored file is left behind',
+    () async {
+      final original = await galleryImage();
+      await db.close(); // makes the repository insert fail
+
+      await expectLater(
+        importer.importImage(original, source: BillSource.gallery),
+        throwsA(anything),
+      );
+
+      final stored = Directory(p.join(docsDir.path, 'bills'));
+      final leftovers = await stored.exists()
+          ? await stored.list(recursive: true).where((e) => e is File).toList()
+          : [];
+      expect(leftovers, isEmpty);
+    },
+  );
 }

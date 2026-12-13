@@ -11,8 +11,14 @@ void main() {
       expect(resizeTarget(3000, 4000), (width: 1200, height: 1600));
     });
 
-    test('shrinks a long receipt', () {
-      expect(resizeTarget(1000, 6000), (width: 267, height: 1600));
+    // Rounds down, never up: the compress plugin scales by the short side, so
+    // a short side of 267 would give a 1602px long edge.
+    test('shrinks a long receipt, rounding the short side down', () {
+      expect(resizeTarget(1000, 6000), (width: 266, height: 1600));
+    });
+
+    test('keeps at least 1px on the short side of an extreme strip', () {
+      expect(resizeTarget(10, 20000), (width: 1, height: 1600));
     });
 
     test('never upscales a small image', () {
