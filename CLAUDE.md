@@ -1,0 +1,74 @@
+# BillBox — decisions for v1
+
+Flutter app for storing photos and PDFs of bills month by month and exporting them for a CA (chartered accountant).
+Full original brief: PROJECT_BRIEF.md (if present).
+
+## How to work with me
+- I'm a B.Tech Computer Engineering student. I know Dart and I'm learning Flutter architecture.
+- Build one milestone at a time. Explain what each piece does and why before moving on.
+- Before each milestone, list the packages added, the `pubspec.yaml` changes and any Android config.
+- Prefer simple, readable code over clever abstractions.
+- Make sure you run a code-review after you commit some changes, then fix those issues and commit a new issue fixed version. 
+
+
+## v1 scope (everything except PDF export)
+1. **Add bills**: a "+" button opens a sheet with Camera, Gallery (multi-select) and Files (images + PDFs). Adding from inside a month folder pre-selects that month.
+2. **Share-in** from WhatsApp, Gmail and other apps: images and PDFs, one or many. Handle both cold start (app closed) and warm start (app open). Opens the same Save to month sheet.
+3. **Save to month sheet**:
+   - Defaults to the current month.
+   - 4×3 month grid ordered Apr→Mar with `‹ FY 2026–27 ›` arrows. Any month is selectable, future ones included.
+   - One optional note per batch.
+   - After saving, a snackbar "Saved to <Mon YYYY>" with a "View" action.
+4. **Saving**:
+   - Images are compressed to JPEG (long edge max 1600px, quality ~75; this also converts HEIC). PDFs are stored unchanged.
+   - Process one file at a time behind a blocking progress dialog ("Saving 12 of 50…"). Skip failures and report them at the end ("48 saved, 2 failed").
+5. **Storage**:
+   - Per-month folders in the app docs dir: `bills/YYYY-MM/<uuid>.jpg|.pdf`. The DB stores the relative path.
+   - Moving a bill: move the file first, then update the DB, and move the file back if the DB update fails.
+6. **Home screen**: month folders in sections per financial year, newest first. 2-column grid of tiles (thumbnail, "Apr 2026", "7 bills"). Empty months are hidden.
+7. **Month screen**: 3-column thumbnail grid. PDFs show a first-page thumbnail with a PDF badge.
+8. **Viewer**:
+   - Images: `InteractiveViewer` inside a `PageView` (pinch zoom, swipe between bills).
+   - PDFs: `pdfx` viewer.
+9. **Bill actions**: move to another month, edit note, delete with confirmation.
+10. **Multi-select**: long-press to start, bulk move and bulk delete.
+11. **ZIP export**:
+    - Month checklist with "Select FY xxxx–yy", "Select all" and "Clear".
+    - One folder per month (`2026-04_Apr/`); files named `2026-04-12_Electricity_01.jpg`; PDFs stay PDFs.
+    - Show progress and the final size; warn if over 100 MB.
+    - Result screen buttons: **Share** (share sheet) and **Save to device** (folder picker).
+
+**Later (not v1):** combined PDF export, plus the brief's out-of-scope list (cloud backup, OCR, categories/totals, document scanning, duplicate detection, app lock, profiles).
+
+## Tech stack
+| Need | Package |
+|---|---|
+| Platform | Android only, minSdk 24 (Android 7.0+), applicationId `com.aryankhade.billbox` |
+| State | `flutter_riverpod`, no codegen (Notifier / AsyncNotifier) |
+| Database | `sqflite` (plain SQL, single `bills` table) |
+| Camera and gallery | `image_picker` |
+| Files and Save to device | `file_picker` |
+| Share-in | `receive_sharing_intent` (not added yet: issue #14 checks it is maintained, M5 adds it or a replacement) |
+| Compression | `flutter_image_compress` |
+| PDF viewing and thumbnails | `pdfx` |
+| ZIP | `archive` |
+| Share out | `share_plus` |
+| Helpers | `path_provider`, `path`, `uuid`, `intl` |
+
+## Data model
+```
+Bill: id TEXT uuid PK, year INT, month INT (1-12), file_path TEXT (relative),
+      file_type TEXT 'image'|'pdf', source TEXT 'camera'|'gallery'|'file'|'share',
+      note TEXT NULL, added_at INT (epoch ms), size_bytes INT
+```
+Month folders are derived with `GROUP BY year, month`.
+Financial year: `month >= 4 ? year : year - 1` → "FY {fy}–{fy+1}".
+
+## Milestones
+1. Project setup (packages, Android minSdk and permissions, folder structure)
+2. Data layer + FY utils with unit tests
+3. Import from camera/gallery/files + Save to month sheet
+4. Home + month screens, viewer, move / edit note / delete, multi-select
+5. Share-in from WhatsApp (cold and warm start)
+6. ZIP export (Share + Save to device)
+7. Polish (empty states, errors, app icon, release APK)
