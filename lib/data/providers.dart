@@ -7,6 +7,7 @@ import '../models/bill.dart';
 import '../models/month_summary.dart';
 import '../models/year_month.dart';
 import '../services/bill_importer.dart';
+import '../services/bill_storage.dart';
 import '../services/pdf_thumbnail.dart';
 import '../services/pickers.dart';
 import 'bill_repository.dart';
@@ -31,6 +32,14 @@ final billImporterProvider = Provider<BillImporter>((ref) {
 /// need it to find the files. Async to look up, so main() overrides this.
 final docsDirProvider = Provider<Directory>((ref) {
   throw UnimplementedError('docsDirProvider is overridden in main()');
+});
+
+/// Moves and deletes bills (file and DB row together).
+final billStorageProvider = Provider<BillStorage>((ref) {
+  return BillStorage(
+    repository: ref.watch(billRepositoryProvider),
+    docsDir: ref.watch(docsDirProvider),
+  );
 });
 
 /// The current time. A provider so tests can pin "today".

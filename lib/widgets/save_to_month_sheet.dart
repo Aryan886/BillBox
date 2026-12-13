@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/year_month.dart';
 import '../theme/app_theme.dart';
-import '../utils/fy_utils.dart';
+import 'month_grid.dart';
 
 /// Where the user chose to save a batch of bills.
 typedef SaveTarget = ({YearMonth month, String? note});
@@ -32,7 +32,6 @@ class _SaveToMonthSheet extends StatefulWidget {
 
 class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
   late YearMonth _selected = widget.initialMonth;
-  late int _fy = widget.initialMonth.fy;
   final _note = TextEditingController();
 
   @override
@@ -68,40 +67,9 @@ class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
           children: [
             Text('Save to month', style: textTheme.titleLarge),
             const SizedBox(height: AppSpacing.md),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  tooltip: 'Previous financial year',
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed: () => setState(() => _fy--),
-                ),
-                Text(fyLabel(_fy), style: textTheme.titleMedium),
-                IconButton(
-                  tooltip: 'Next financial year',
-                  icon: const Icon(Icons.chevron_right),
-                  onPressed: () => setState(() => _fy++),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            // 3 columns, so each row is one quarter of the financial year.
-            GridView.count(
-              crossAxisCount: 3,
-              shrinkWrap: true,
-              // The sheet itself scrolls; the grid must not grab the drag.
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: AppSpacing.xs,
-              crossAxisSpacing: AppSpacing.xs,
-              childAspectRatio: 2.4,
-              children: [
-                for (final month in monthsInFy(_fy))
-                  _MonthTile(
-                    label: month.shortName,
-                    selected: month == _selected,
-                    onTap: () => setState(() => _selected = month),
-                  ),
-              ],
+            MonthGrid(
+              selected: _selected,
+              onSelected: (month) => setState(() => _selected = month),
             ),
             const SizedBox(height: AppSpacing.lg),
             TextField(
@@ -128,45 +96,6 @@ class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One month in the grid: white with a hairline border; when selected, a soft
-/// grey fill with an ink border. Black stays reserved for the Save button,
-/// the sheet's main action. 8px corners like other controls.
-class _MonthTile extends StatelessWidget {
-  const _MonthTile({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? AppColors.canvasSoft : AppColors.canvas,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.button),
-          side: selected
-              ? const BorderSide(color: AppColors.ink, width: 1.5)
-              : const BorderSide(color: AppColors.hairline),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Center(
-            child: Text(label, style: Theme.of(context).textTheme.labelLarge),
-          ),
         ),
       ),
     );

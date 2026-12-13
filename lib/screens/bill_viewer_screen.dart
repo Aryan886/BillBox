@@ -9,10 +9,13 @@ import '../data/providers.dart';
 import '../models/bill.dart';
 import '../models/year_month.dart';
 import '../theme/app_theme.dart';
+import '../widgets/bill_dialogs.dart';
+import '../widgets/move_to_month_sheet.dart';
 
 /// Full-screen view of one month's bills. Swipe sideways to go through
 /// them in the month screen's order; photos pinch-zoom, PDFs scroll their
-/// pages up and down.
+/// pages up and down. The bar at the bottom moves, renames (edits the note
+/// of) or deletes the bill on screen.
 class BillViewerScreen extends ConsumerStatefulWidget {
   const BillViewerScreen({
     super.key,
@@ -44,10 +47,86 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
   /// is turned off then, so a one-finger drag pans the photo instead.
   bool _zoomed = false;
 
+  /// True while an action runs, so its buttons can't be pressed twice.
+  bool _busy = false;
+
   @override
   void dispose() {
     _pages.dispose();
     super.dispose();
+  }
+
+  Future<void> _move(Bill bill) async {
+    final month = await showMoveToMonthSheet(context, currentMonth: bill.month);
+    if (month == null) return;
+    await _run(
+      () => ref.read(billStorageProvider).move(bill, month),
+      done: 'Moved to ${month.label}',
+      failed: "Couldn't move the bill",
+      otherMonth: month,
+    );
+  }
+
+  Future<void> _editNote(Bill bill) async {
+    final edited = await showEditNoteDialog(context, note: bill.note);
+    if (edited == null) return;
+    await _run(
+      () => ref.read(billRepositoryProvider).updateNote(bill.id, edited.note),
+      done: 'Note saved',
+      failed: "Couldn't save the note",
+    );
+  }
+
+  Future<void> _delete(Bill bill) async {
+    if (!await confirmDeleteBill(context)) return;
+    await _run(
+      () => ref.read(billStorageProvider).delete(bill),
+      done: 'Bill deleted',
+      failed: "Couldn't delete the bill",
+    );
+  }
+
+  /// Runs [action] on the bill on screen, then reloads the bill lists and
+  /// reports [done] or [failed] in a snackbar. [otherMonth] is a second
+  /// month the action changed (where a bill was moved to).
+  ///
+  /// A bill that left this month drops out of the pager and the next one
+  /// shows. If none are left, the viewer and the month screen close and
+  /// the snackbar shows on Home.
+  Future<void> _run(
+    Future<void> Function() action, {
+    required String done,
+    required String failed,
+    YearMonth? otherMonth,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _busy = true);
+    var ok = true;
+    try {
+      await action();
+    } catch (_) {
+      ok = false;
+    }
+    ref.invalidate(monthsProvider);
+    if (otherMonth != null) ref.invalidate(billsInMonthProvider(otherMonth));
+    final remaining = await ref.refresh(
+      billsInMonthProvider(widget.month).future,
+    );
+    if (!mounted) return;
+
+    if (remaining.isEmpty) {
+      navigator.popUntil((route) => route.isFirst);
+    } else {
+      // Deleting or moving the last bill leaves the pager past the end.
+      if (_index >= remaining.length) _pages.jumpToPage(remaining.length - 1);
+      setState(() {
+        _index = _index.clamp(0, remaining.length - 1);
+        _zoomed = false;
+        _busy = false;
+      });
+    }
+    messenger.showSnackBar(SnackBar(content: Text(ok ? done : failed)));
   }
 
   @override
@@ -81,6 +160,84 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
             BillFileType.pdf => _PdfPages(key: ValueKey(bill.id), path: path),
           };
         },
+      ),
+      bottomNavigationBar: current == null
+          ? null
+          : _ActionBar(
+              onMove: _busy ? null : () => _move(current),
+              onEditNote: _busy ? null : () => _editNote(current),
+              onDelete: _busy ? null : () => _delete(current),
+            ),
+    );
+  }
+}
+
+/// The viewer's bottom bar: Move, Edit note and Delete, each an icon over
+/// its label. Null callbacks show the buttons disabled.
+class _ActionBar extends StatelessWidget {
+  const _ActionBar({
+    required this.onMove,
+    required this.onEditNote,
+    required this.onDelete,
+  });
+
+  final VoidCallback? onMove;
+  final VoidCallback? onEditNote;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        child: Row(
+          children: [
+            _ActionButton(
+              icon: Icons.drive_file_move_outline,
+              label: 'Move',
+              onPressed: onMove,
+            ),
+            _ActionButton(
+              icon: Icons.edit_note,
+              label: 'Edit note',
+              onPressed: onEditNote,
+            ),
+            _ActionButton(
+              icon: Icons.delete_outline,
+              label: 'Delete',
+              onPressed: onDelete,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: TextButton(
+        onPressed: onPressed,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(label),
+          ],
+        ),
       ),
     );
   }

@@ -17,7 +17,7 @@ class BillNotFoundException implements Exception {
 /// Reads and writes bill metadata in the `bills` table.
 ///
 /// This class only touches the database. Copying, moving and deleting the
-/// bill files themselves is done by the file storage service.
+/// bill files themselves is done by BillImporter and BillStorage.
 class BillRepository {
   BillRepository(this._db);
 
