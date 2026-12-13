@@ -1,6 +1,7 @@
 /// A calendar month, e.g. YearMonth(2026, 4) is April 2026.
 class YearMonth {
-  const YearMonth(this.year, this.month);
+  const YearMonth(this.year, this.month)
+    : assert(month >= 1 && month <= 12, 'month must be 1-12');
 
   final int year;
 

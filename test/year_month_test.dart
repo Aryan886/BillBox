@@ -7,6 +7,14 @@ void main() {
       expect(const YearMonth(2026, 4).fy, 2026);
     });
 
+    test(
+      'March and April of the same year fall in different financial years',
+      () {
+        expect(const YearMonth(2026, 3).fy, 2025);
+        expect(const YearMonth(2026, 4).fy, 2026);
+      },
+    );
+
     test('January to March belong to the previous financial year', () {
       expect(const YearMonth(2027, 1).fy, 2026);
       expect(const YearMonth(2027, 3).fy, 2026);
@@ -29,5 +37,10 @@ void main() {
 
   test('ZIP folder name is the key plus the short month name', () {
     expect(const YearMonth(2026, 4).zipFolderName, '2026-04_Apr');
+  });
+
+  test('a month outside 1 to 12 is rejected', () {
+    expect(() => YearMonth(2026, 13), throwsA(isA<AssertionError>()));
+    expect(() => YearMonth(2026, 0), throwsA(isA<AssertionError>()));
   });
 }

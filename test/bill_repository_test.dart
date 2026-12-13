@@ -155,6 +155,13 @@ void main() {
 
       expect((await repo.billsIn(apr2026)).single.note, isNull);
     });
+
+    test('throws for a bill that does not exist', () async {
+      expect(
+        repo.updateNote('missing', 'Electricity'),
+        throwsA(isA<BillNotFoundException>()),
+      );
+    });
   });
 
   group('delete', () {
@@ -173,6 +180,10 @@ void main() {
       await repo.delete('only');
 
       expect(await repo.months(), isEmpty);
+    });
+
+    test('throws for a bill that does not exist', () async {
+      expect(repo.delete('missing'), throwsA(isA<BillNotFoundException>()));
     });
   });
 }

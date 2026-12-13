@@ -45,23 +45,34 @@ class BillRepository {
     YearMonth month, {
     required String newFilePath,
   }) async {
-    final changed = await _db.update(
-      'bills',
-      {'year': month.year, 'month': month.month, 'file_path': newFilePath},
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    if (changed == 0) throw BillNotFoundException(id);
+    await _updateBill(id, {
+      'year': month.year,
+      'month': month.month,
+      'file_path': newFilePath,
+    });
   }
 
   /// Sets the note of bill [id]; null removes it.
   Future<void> updateNote(String id, String? note) async {
-    await _db.update('bills', {'note': note}, where: 'id = ?', whereArgs: [id]);
+    await _updateBill(id, {'note': note});
   }
 
   /// Removes bill [id] from the database (the file is deleted separately).
   Future<void> delete(String id) async {
-    await _db.delete('bills', where: 'id = ?', whereArgs: [id]);
+    final deleted = await _db.delete('bills', where: 'id = ?', whereArgs: [id]);
+    if (deleted == 0) throw BillNotFoundException(id);
+  }
+
+  /// Updates [values] on bill [id]. Every change to an existing bill goes
+  /// through here, so a missing id always throws BillNotFoundException.
+  Future<void> _updateBill(String id, Map<String, Object?> values) async {
+    final changed = await _db.update(
+      'bills',
+      values,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (changed == 0) throw BillNotFoundException(id);
   }
 
   /// Every month that has at least one bill, newest month first.
@@ -80,13 +91,13 @@ class BillRepository {
                      LIMIT 1)
       ORDER BY b.year DESC, b.month DESC
     ''');
-    return [
-      for (final row in rows)
-        MonthSummary(
-          month: YearMonth(row['year'] as int, row['month'] as int),
-          billCount: row['bill_count'] as int,
-          latestBill: Bill.fromMap(row),
-        ),
-    ];
+    return rows.map((row) {
+      final latest = Bill.fromMap(row);
+      return MonthSummary(
+        month: latest.month,
+        billCount: row['bill_count'] as int,
+        latestBill: latest,
+      );
+    }).toList();
   }
 }
