@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../data/providers.dart';
 import '../models/bill.dart';
+import '../services/pdf_thumbnail.dart';
 import '../theme/app_theme.dart';
 
 /// A small preview of [bill] that fills its box: the photo cropped to fit,
@@ -25,11 +26,9 @@ class BillThumbnail extends ConsumerWidget {
         BillFileType.image => Image.file(
           file,
           fit: BoxFit.cover,
-          // Decode at about tile size, not the stored 1600px, to save memory.
-          cacheWidth: 400,
-          errorBuilder: (_, _, _) => const _Placeholder(
-            Icons.broken_image_outlined,
-          ),
+          cacheWidth: thumbnailWidth, // decode small to save memory
+          errorBuilder: (_, _, _) =>
+              const _Placeholder(Icons.broken_image_outlined),
         ),
         BillFileType.pdf => Stack(
           fit: StackFit.expand,
@@ -40,9 +39,8 @@ class BillThumbnail extends ConsumerWidget {
                 firstPage,
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter, // keep the page's header
-                errorBuilder: (_, _, _) => const _Placeholder(
-                  Icons.picture_as_pdf_outlined,
-                ),
+                errorBuilder: (_, _, _) =>
+                    const _Placeholder(Icons.picture_as_pdf_outlined),
               ),
               null => const _Placeholder(Icons.picture_as_pdf_outlined),
             },
@@ -88,9 +86,8 @@ class _PdfBadge extends StatelessWidget {
         ),
         child: Text(
           'PDF',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: AppColors.onPrimary,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: AppColors.onPrimary),
         ),
       ),
     );

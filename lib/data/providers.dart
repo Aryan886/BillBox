@@ -47,14 +47,13 @@ final renderPdfThumbnailProvider = Provider<PdfThumbnailRenderer>(
   (ref) => renderPdfThumbnail,
 );
 
-/// The rendered first page of the PDF at an absolute path. Kept once
-/// rendered, so scrolling back to a PDF doesn't render it again.
-final pdfThumbnailProvider = FutureProvider.family<Uint8List?, String>((
-  ref,
-  path,
-) {
-  return ref.watch(renderPdfThumbnailProvider)(path);
-});
+/// The rendered first page of the PDF at an absolute path. Freed once no
+/// thumbnail shows it, so memory doesn't grow with every PDF ever seen and
+/// a failed render is retried next time.
+final pdfThumbnailProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>((ref, path) {
+      return ref.watch(renderPdfThumbnailProvider)(path);
+    });
 
 /// Month folders for the home screen. Screens call
 /// `ref.invalidate(monthsProvider)` after changing bills so it reloads.

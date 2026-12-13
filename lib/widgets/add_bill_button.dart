@@ -142,11 +142,14 @@ class AddBillButton extends ConsumerWidget {
 
     // Which file is being saved, 1-based. The dialog rebuilds when it changes.
     final current = ValueNotifier(1);
-    showDialog<void>(
+    // Kept so we close exactly this dialog later, even if another route
+    // (a share-in, say) has been pushed on top of it meanwhile.
+    final dialog = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _SavingDialog(current: current, total: paths.length),
     );
+    navigator.push(dialog);
 
     // One file at a time, so only one image is ever in memory.
     var failed = 0;
@@ -163,7 +166,9 @@ class AddBillButton extends ConsumerWidget {
         failed++;
       }
     }
-    navigator.pop(); // closes the progress dialog
+    navigator.removeRoute(dialog);
+    // Safe while the dialog's builder is still unsubscribing: removeListener
+    // on a disposed notifier does nothing.
     current.dispose();
     container.invalidate(monthsProvider);
     container.invalidate(billsInMonthProvider(target.month));
@@ -189,11 +194,8 @@ class AddBillButton extends ConsumerWidget {
         action: canView
             ? SnackBarAction(
                 label: 'View',
-                onPressed: () => navigator.push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => MonthScreen(month: target.month),
-                  ),
-                ),
+                onPressed: () =>
+                    navigator.push(MonthScreen.route(target.month)),
               )
             : null,
       ),
@@ -202,7 +204,7 @@ class AddBillButton extends ConsumerWidget {
 }
 
 /// Shown while a batch saves: "Saving 12 of 50…". Blocking: tapping outside
-/// (barrierDismissible: false in [showDialog]) and the back button do
+/// (barrierDismissible: false on its route) and the back button do
 /// nothing. The save loop closes it when it's done.
 class _SavingDialog extends StatelessWidget {
   const _SavingDialog({required this.current, required this.total});

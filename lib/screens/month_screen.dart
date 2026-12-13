@@ -14,6 +14,10 @@ class MonthScreen extends ConsumerWidget {
 
   final YearMonth month;
 
+  /// The route that opens the screen for [month].
+  static Route<void> route(YearMonth month) =>
+      MaterialPageRoute(builder: (_) => MonthScreen(month: month));
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bills = ref.watch(billsInMonthProvider(month));

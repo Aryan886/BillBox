@@ -2,14 +2,15 @@ import 'dart:typed_data';
 
 import 'package:pdfx/pdfx.dart';
 
-/// Width, in pixels, of a rendered PDF thumbnail: about the size it's shown at.
-const _thumbnailWidth = 400.0;
+/// Width, in pixels, that thumbnails are decoded or rendered at: about the
+/// size they're shown at, far below a stored 1600px image.
+const thumbnailWidth = 400;
 
 /// Renders the first page of the PDF at a path as image bytes.
 /// The app uses [renderPdfThumbnail]; tests pass a fake.
 typedef PdfThumbnailRenderer = Future<Uint8List?> Function(String path);
 
-/// Renders page 1 of the PDF at [path] as a JPEG, [_thumbnailWidth] pixels
+/// Renders page 1 of the PDF at [path] as a JPEG, [thumbnailWidth] pixels
 /// wide, on white (PDF pages are often transparent). Null if pdfx gives
 /// no image.
 Future<Uint8List?> renderPdfThumbnail(String path) async {
@@ -18,8 +19,8 @@ Future<Uint8List?> renderPdfThumbnail(String path) async {
     final page = await document.getPage(1);
     try {
       final image = await page.render(
-        width: _thumbnailWidth,
-        height: _thumbnailWidth * page.height / page.width,
+        width: thumbnailWidth.toDouble(),
+        height: thumbnailWidth * page.height / page.width,
         format: PdfPageImageFormat.jpeg,
         backgroundColor: '#FFFFFF',
         quality: 80,

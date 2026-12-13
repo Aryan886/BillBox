@@ -75,8 +75,10 @@ class HomeScreen extends ConsumerWidget {
 /// Splits [months] (newest first) into one section per financial year.
 /// Months of one FY are next to each other in that order, so each new FY
 /// starts a new section and the sections come out newest first too.
-List<({int fy, List<MonthSummary> months})> _byFy(List<MonthSummary> months) {
-  final sections = <({int fy, List<MonthSummary> months})>[];
+typedef _FySection = ({int fy, List<MonthSummary> months});
+
+List<_FySection> _byFy(List<MonthSummary> months) {
+  final sections = <_FySection>[];
   for (final summary in months) {
     final fy = summary.month.fy;
     if (sections.isEmpty || sections.last.fy != fy) {
@@ -105,12 +107,8 @@ class _MonthTile extends StatelessWidget {
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => MonthScreen(month: summary.month),
-              ),
-            ),
+            onTap: () =>
+                Navigator.push(context, MonthScreen.route(summary.month)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
