@@ -2,13 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 import 'package:pdfx/pdfx.dart';
 
 import '../data/providers.dart';
 import '../models/bill.dart';
 import '../models/year_month.dart';
 import '../theme/app_theme.dart';
+import '../utils/bill_paths.dart';
 import '../widgets/bill_dialogs.dart';
 import '../widgets/move_to_month_sheet.dart';
 
@@ -110,21 +110,27 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
     }
     ref.invalidate(monthsProvider);
     if (otherMonth != null) ref.invalidate(billsInMonthProvider(otherMonth));
-    final remaining = await ref.refresh(
-      billsInMonthProvider(widget.month).future,
-    );
-    if (!mounted) return;
-
-    if (remaining.isEmpty) {
-      navigator.popUntil((route) => route.isFirst);
-    } else {
-      // Deleting or moving the last bill leaves the pager past the end.
-      if (_index >= remaining.length) _pages.jumpToPage(remaining.length - 1);
-      setState(() {
-        _index = _index.clamp(0, remaining.length - 1);
-        _zoomed = false;
-        _busy = false;
-      });
+    try {
+      final remaining = await ref.refresh(
+        billsInMonthProvider(widget.month).future,
+      );
+      if (remaining.isEmpty) {
+        navigator.popUntil((route) => route.isFirst);
+      } else if (_index >= remaining.length) {
+        // Deleting or moving the last bill leaves the pager past the end.
+        _pages.jumpToPage(remaining.length - 1);
+        _index = remaining.length - 1;
+      }
+    } catch (_) {
+      // The list didn't reload; the viewer keeps the bills it had.
+    } finally {
+      // Always re-enable the buttons, even if the reload failed.
+      if (mounted) {
+        setState(() {
+          _zoomed = false;
+          _busy = false;
+        });
+      }
     }
     messenger.showSnackBar(SnackBar(content: Text(ok ? done : failed)));
   }
@@ -149,7 +155,7 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
         }),
         itemBuilder: (_, i) {
           final bill = bills[i];
-          final path = p.join(ref.watch(docsDirProvider).path, bill.filePath);
+          final path = billFile(ref.watch(docsDirProvider), bill.filePath).path;
           return switch (bill.fileType) {
             BillFileType.image => _ZoomableImage(
               // Keyed by bill so a page never reuses another bill's zoom.

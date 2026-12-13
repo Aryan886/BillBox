@@ -93,6 +93,15 @@ void main() {
       expect(fileOf(bill.filePath).existsSync(), isFalse);
     });
 
+    test('succeeds when the file is already gone', () async {
+      final bill = await storedBill();
+      await fileOf(bill.filePath).delete();
+
+      await storage.delete(bill);
+
+      expect(await repo.billsIn(dec2026), isEmpty);
+    });
+
     test('keeps the file if the database row cannot be removed', () async {
       final bill = await storedBill(inDb: false);
 

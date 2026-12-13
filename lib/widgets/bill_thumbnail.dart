@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 
 import '../data/providers.dart';
 import '../models/bill.dart';
 import '../services/pdf_thumbnail.dart';
 import '../theme/app_theme.dart';
+import '../utils/bill_paths.dart';
 
 /// A small preview of [bill] that fills its box: the photo cropped to fit,
 /// or for a PDF its first page with a "PDF" badge in the corner.
@@ -19,7 +17,7 @@ class BillThumbnail extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final file = File(p.join(ref.watch(docsDirProvider).path, bill.filePath));
+    final file = billFile(ref.watch(docsDirProvider), bill.filePath);
     return ColoredBox(
       color: AppColors.canvasSoft,
       child: switch (bill.fileType) {
