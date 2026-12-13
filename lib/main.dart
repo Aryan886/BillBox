@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'data/bill_repository.dart';
 import 'data/database.dart';
 import 'data/providers.dart';
 import 'screens/home_screen.dart';
+import 'services/bill_importer.dart';
+import 'services/image_compressor.dart';
 
 Future<void> main() async {
   // Needed before using plugins (sqflite) ahead of runApp.
@@ -16,12 +19,21 @@ Future<void> main() async {
     databaseFactory,
     p.join(await getDatabasesPath(), 'billbox.db'),
   );
+  final repository = BillRepository(db);
+  final importer = BillImporter(
+    repository: repository,
+    docsDir: await getApplicationDocumentsDirectory(),
+    compressImage: compressImageToJpeg,
+  );
 
   // ProviderScope stores the state of every Riverpod provider.
   // It must wrap the whole app so any widget can read providers.
   runApp(
     ProviderScope(
-      overrides: [billRepositoryProvider.overrideWithValue(BillRepository(db))],
+      overrides: [
+        billRepositoryProvider.overrideWithValue(repository),
+        billImporterProvider.overrideWithValue(importer),
+      ],
       child: const BillBoxApp(),
     ),
   );
