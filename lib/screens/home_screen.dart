@@ -9,11 +9,13 @@ import '../models/year_month.dart';
 import '../services/pickers.dart';
 import '../theme/app_theme.dart';
 import '../utils/file_types.dart';
+import '../utils/fy_utils.dart';
 import '../widgets/app_card.dart';
+import '../widgets/bill_thumbnail.dart';
 import '../widgets/save_to_month_sheet.dart';
 
-/// Home screen: one card per month with its bill count.
-/// The FY-grouped grid of month folders replaces this list in #9.
+/// Home screen: month folders in one section per financial year, newest
+/// first, as a 2-column grid of tiles. Months with no bills don't appear.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -32,17 +34,44 @@ class HomeScreen extends ConsumerWidget {
             Center(child: Text('Could not load bills: $error')),
         data: (months) => months.isEmpty
             ? const _EmptyState()
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.xs,
-                  AppSpacing.lg,
-                  _fabClearance,
-                ),
-                itemCount: months.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: AppSpacing.md),
-                itemBuilder: (_, i) => _MonthCard(summary: months[i]),
+            : CustomScrollView(
+                slivers: [
+                  for (final section in _byFy(months)) ...[
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                        AppSpacing.md,
+                      ),
+                      sliver: SliverToBoxAdapter(
+                        child: Text(
+                          fyLabel(section.fy),
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                      ),
+                      sliver: SliverGrid.count(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: AppSpacing.md,
+                        crossAxisSpacing: AppSpacing.md,
+                        // Taller than wide: thumbnail on top, text below.
+                        childAspectRatio: 0.8,
+                        children: [
+                          for (final summary in section.months)
+                            _MonthTile(summary: summary),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SliverToBoxAdapter(
+                    child: SizedBox(height: _fabClearance),
+                  ),
+                ],
               ),
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -231,50 +260,59 @@ class _SavingDialog extends StatelessWidget {
   }
 }
 
-/// One month: "Dec 2026" in the display face, the bill count as a badge.
-class _MonthCard extends StatelessWidget {
-  const _MonthCard({required this.summary});
+/// Splits [months] (newest first) into one section per financial year.
+/// Months of one FY are next to each other in that order, so each new FY
+/// starts a new section and the sections come out newest first too.
+List<({int fy, List<MonthSummary> months})> _byFy(List<MonthSummary> months) {
+  final sections = <({int fy, List<MonthSummary> months})>[];
+  for (final summary in months) {
+    final fy = summary.month.fy;
+    if (sections.isEmpty || sections.last.fy != fy) {
+      sections.add((fy: fy, months: []));
+    }
+    sections.last.months.add(summary);
+  }
+  return sections;
+}
+
+/// One month folder: thumbnail on top, then "Dec 2026" and "7 bills".
+class _MonthTile extends StatelessWidget {
+  const _MonthTile({required this.summary});
 
   final MonthSummary summary;
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final count = summary.billCount;
     return AppCard(
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              summary.month.label,
-              style: Theme.of(context).textTheme.titleLarge,
+      padding: EdgeInsets.zero,
+      // The card's shadow sits outside; the clip rounds the photo's corners.
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Takes whatever height the text leaves, so large system font
+            // sizes shrink the picture instead of overflowing the tile.
+            Expanded(child: BillThumbnail(bill: summary.latestBill)),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(summary.month.label, style: textTheme.titleMedium),
+                  Text(
+                    count == 1 ? '1 bill' : '$count bills',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: AppColors.mute,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          _Badge(count == 1 ? '1 bill' : '$count bills'),
-        ],
-      ),
-    );
-  }
-}
-
-/// Small grey pill for metadata such as a bill count.
-class _Badge extends StatelessWidget {
-  const _Badge(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.canvasSoft,
-        borderRadius: BorderRadius.all(Radius.circular(AppRadius.full)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
-          vertical: AppSpacing.xxs,
+          ],
         ),
-        child: Text(text, style: Theme.of(context).textTheme.bodySmall),
       ),
     );
   }

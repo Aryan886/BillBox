@@ -37,21 +37,26 @@ void main() {
     expect(finder, findsOneWidget);
   }
 
+  /// [bills] are in the database before the app starts.
   Future<void> pumpApp(
     WidgetTester tester, {
     ImageCompressor? compressImage,
     FilesPicker? camera,
     FilesPicker? files,
+    List<Bill> bills = const [],
   }) async {
     await tester.runAsync(() async {
       db = await openBillDatabase(databaseFactoryFfi, inMemoryDatabasePath);
+      repo = BillRepository(db);
+      for (final bill in bills) {
+        await repo.add(bill);
+      }
       tempDir = await Directory.systemTemp.createTemp('billbox_home_test_');
       galleryPath = p.join(tempDir.path, 'IMG_0001.jpg');
       await File(galleryPath).writeAsBytes([1, 2, 3]);
       pdfPath = p.join(tempDir.path, 'Invoice.pdf');
       await File(pdfPath).writeAsBytes([37, 80, 68, 70]);
     });
-    repo = BillRepository(db);
     final importer = BillImporter(
       repository: repo,
       docsDir: tempDir,
@@ -65,6 +70,7 @@ void main() {
         overrides: [
           billRepositoryProvider.overrideWithValue(repo),
           billImporterProvider.overrideWithValue(importer),
+          docsDirProvider.overrideWithValue(tempDir),
           clockProvider.overrideWithValue(() => DateTime(2026, 12, 13)),
           pickFromGalleryProvider.overrideWithValue(() async => [galleryPath]),
           pickFromCameraProvider.overrideWithValue(
@@ -77,6 +83,17 @@ void main() {
         child: const BillBoxApp(),
       ),
     );
+    // Thumbnails read their files with real I/O that only moves on when the
+    // test pumps. Let any read still open finish, or Windows refuses to
+    // delete tempDir in tearDown.
+    addTearDown(() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    });
   }
 
   tearDown(() async {
@@ -103,6 +120,113 @@ void main() {
     await waitForSheet(tester);
     await tester.tap(find.text('Save to Dec 2026'));
   }
+
+  /// A bill already stored in [month]; [addedAt] orders bills within it.
+  Bill storedBill(
+    YearMonth month, {
+    int addedAt = 0,
+    BillFileType type = BillFileType.image,
+  }) {
+    final id = '${month.key}-$addedAt';
+    final extension = type == BillFileType.pdf ? 'pdf' : 'jpg';
+    return Bill(
+      id: id,
+      month: month,
+      filePath: 'bills/${month.key}/$id.$extension',
+      fileType: type,
+      source: BillSource.gallery,
+      addedAt: addedAt,
+      sizeBytes: 1,
+    );
+  }
+
+  /// The texts sorted the way they read on screen: top to bottom, then
+  /// left to right.
+  List<String> inReadingOrder(WidgetTester tester, List<String> texts) {
+    Offset at(String text) => tester.getTopLeft(find.text(text));
+    return [...texts]..sort((a, b) {
+      final dy = at(a).dy.compareTo(at(b).dy);
+      return dy != 0 ? dy : at(a).dx.compareTo(at(b).dx);
+    });
+  }
+
+  /// A tall screen, so every home section is laid out at once.
+  void useTallScreen(WidgetTester tester) {
+    tester.view.physicalSize = const Size(800, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  testWidgets('months are grouped into FY sections, newest first, two '
+      'month tiles per row', (tester) async {
+    useTallScreen(tester);
+    await pumpApp(
+      tester,
+      bills: [
+        storedBill(const YearMonth(2026, 3)),
+        storedBill(const YearMonth(2026, 4)),
+        storedBill(const YearMonth(2026, 12)),
+        storedBill(const YearMonth(2027, 1)),
+      ],
+    );
+    await pumpUntilFound(tester, find.text('FY 2026–27'));
+
+    expect(
+      inReadingOrder(tester, [
+        'Mar 2026', 'FY 2025–26', 'Apr 2026', //
+        'Dec 2026', 'FY 2026–27', 'Jan 2027',
+      ]),
+      [
+        'FY 2026–27', 'Jan 2027', 'Dec 2026', 'Apr 2026', //
+        'FY 2025–26', 'Mar 2026',
+      ],
+    );
+    // Jan and Dec share the first row; Apr starts the second.
+    final janTop = tester.getTopLeft(find.text('Jan 2027')).dy;
+    expect(tester.getTopLeft(find.text('Dec 2026')).dy, janTop);
+    expect(tester.getTopLeft(find.text('Apr 2026')).dy, greaterThan(janTop));
+  });
+
+  /// The file an [Image] widget shows (Image.file, possibly resized).
+  String shownFile(Image image) {
+    var provider = image.image;
+    if (provider is ResizeImage) provider = provider.imageProvider;
+    return (provider as FileImage).file.path;
+  }
+
+  testWidgets("a month tile's thumbnail is its most recently added bill", (
+    tester,
+  ) async {
+    const dec = YearMonth(2026, 12);
+    final newest = storedBill(dec, addedAt: 2);
+    await pumpApp(
+      tester,
+      bills: [storedBill(dec, addedAt: 1), newest, storedBill(dec)],
+    );
+    await pumpUntilFound(tester, find.text('3 bills'));
+
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(
+      p.equals(shownFile(image), p.join(tempDir.path, newest.filePath)),
+      isTrue,
+    );
+  });
+
+  testWidgets('a month whose newest bill is a PDF shows a PDF badge', (
+    tester,
+  ) async {
+    const dec = YearMonth(2026, 12);
+    await pumpApp(
+      tester,
+      bills: [
+        storedBill(dec, addedAt: 1),
+        storedBill(dec, addedAt: 2, type: BillFileType.pdf),
+      ],
+    );
+    await pumpUntilFound(tester, find.text('2 bills'));
+
+    expect(find.text('PDF'), findsOneWidget);
+  });
 
   testWidgets('with no bills, home says so', (tester) async {
     await pumpApp(tester);

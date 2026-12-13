@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/month_summary.dart';
@@ -19,6 +21,12 @@ final billRepositoryProvider = Provider<BillRepository>((ref) {
 /// needs the documents directory, which is async to look up) and overrides this.
 final billImporterProvider = Provider<BillImporter>((ref) {
   throw UnimplementedError('billImporterProvider is overridden in main()');
+});
+
+/// The app documents directory. Bills store paths relative to it, so screens
+/// need it to find the files. Async to look up, so main() overrides this.
+final docsDirProvider = Provider<Directory>((ref) {
+  throw UnimplementedError('docsDirProvider is overridden in main()');
 });
 
 /// The current time. A provider so tests can pin "today".
