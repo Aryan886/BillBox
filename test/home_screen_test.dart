@@ -8,6 +8,7 @@ import 'package:billbox/data/providers.dart';
 import 'package:billbox/main.dart';
 import 'package:billbox/models/bill.dart';
 import 'package:billbox/models/year_month.dart';
+import 'package:billbox/screens/bill_viewer_screen.dart';
 import 'package:billbox/services/bill_importer.dart';
 import 'package:billbox/services/pdf_thumbnail.dart';
 import 'package:billbox/services/pickers.dart';
@@ -56,10 +57,13 @@ void main() {
     await tester.runAsync(() async {
       db = await openBillDatabase(databaseFactoryFfi, inMemoryDatabasePath);
       repo = BillRepository(db);
+      tempDir = await Directory.systemTemp.createTemp('billbox_home_test_');
       for (final bill in bills) {
         await repo.add(bill);
+        final file = File(p.join(tempDir.path, bill.filePath));
+        await file.parent.create(recursive: true);
+        await file.writeAsBytes([1, 2, 3]);
       }
-      tempDir = await Directory.systemTemp.createTemp('billbox_home_test_');
       galleryPath = p.join(tempDir.path, 'IMG_0001.jpg');
       await File(galleryPath).writeAsBytes([1, 2, 3]);
       pdfPath = p.join(tempDir.path, 'Invoice.pdf');
@@ -133,10 +137,12 @@ void main() {
   }
 
   /// A bill already stored in [month]; [addedAt] orders bills within it.
+  /// pumpApp writes its file too.
   Bill storedBill(
     YearMonth month, {
     int addedAt = 0,
     BillFileType type = BillFileType.image,
+    String? note,
   }) {
     final id = '${month.key}-$addedAt';
     final extension = type == BillFileType.pdf ? 'pdf' : 'jpg';
@@ -146,6 +152,7 @@ void main() {
       filePath: 'bills/${month.key}/$id.$extension',
       fileType: type,
       source: BillSource.gallery,
+      note: note,
       addedAt: addedAt,
       sizeBytes: 1,
     );
@@ -554,6 +561,275 @@ void main() {
 
       await pumpUntilFound(tester, find.text('Saved to Nov 2026'));
       expect(find.text('View'), findsNothing);
+    });
+
+    testWidgets('each bill is labelled with its note, or the day it was '
+        'added if it has none', (tester) async {
+      final dec12 = DateTime(2026, 12, 12, 10).millisecondsSinceEpoch;
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: dec12, note: 'Electricity'),
+          storedBill(dec, addedAt: dec12 + 1),
+        ],
+      );
+      await pumpUntilFound(tester, find.text('2 bills'));
+
+      await tester.tap(find.text('Dec 2026'));
+      await openedMonthScreen(tester, 'Dec 2026');
+
+      expect(find.text('Electricity'), findsOneWidget);
+      expect(find.text('12 Dec'), findsOneWidget);
+    });
+  });
+
+  group('viewer', () {
+    const dec = YearMonth(2026, 12);
+
+    /// Lets the images on screen finish reading their files: Windows won't
+    /// move or delete a file that is still open.
+    Future<void> letFileReadsFinish(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+          () => Future.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    }
+
+    /// Opens Dec 2026 and taps the bill labelled [label].
+    Future<void> openBill(WidgetTester tester, String label) async {
+      await pumpUntilFound(tester, find.text('Dec 2026'));
+      await tester.tap(find.text('Dec 2026'));
+      await pumpUntilFound(tester, find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await letFileReadsFinish(tester);
+    }
+
+    /// The viewer's title: the open bill's label.
+    String viewerTitle(WidgetTester tester) => tester
+        .widget<Text>(
+          find.descendant(of: find.byType(AppBar), matching: find.byType(Text)),
+        )
+        .data!;
+
+    testWidgets("tapping a bill opens it full screen, titled with its note", (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: 1, note: 'Electricity'),
+          storedBill(dec, addedAt: 2, note: 'Rent'),
+        ],
+      );
+      await openBill(tester, 'Rent');
+
+      expect(find.byType(BillViewerScreen), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(viewerTitle(tester), 'Rent');
+    });
+
+    testWidgets("swiping sideways moves through the month's bills in order", (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: 1, note: 'Electricity'),
+          storedBill(dec, addedAt: 2, note: 'Rent'),
+          storedBill(dec, addedAt: 3, note: 'Petrol'),
+        ],
+      );
+      await openBill(tester, 'Electricity');
+
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), 'Rent');
+
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), 'Petrol');
+
+      await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), 'Rent');
+    });
+
+    /// The bills stored in [month]. Real database I/O, so it runs outside
+    /// the test's fake clock.
+    Future<List<Bill>> billsIn(WidgetTester tester, YearMonth month) async =>
+        (await tester.runAsync(() => repo.billsIn(month)))!;
+
+    /// Taps [label] in the viewer's bottom bar.
+    Future<void> tapAction(WidgetTester tester, String label) async {
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TextButton),
+          matching: find.text(label),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// Waits for [message] in a snackbar.
+    Future<void> waitForSnackBar(WidgetTester tester, String message) async {
+      await pumpUntilFound(
+        tester,
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text(message),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Edit note renames the bill in the viewer and the grid', (
+      tester,
+    ) async {
+      await pumpApp(tester, bills: [storedBill(dec, note: 'Electricity')]);
+      await openBill(tester, 'Electricity');
+
+      await tapAction(tester, 'Edit note');
+      await tester.enterText(find.byType(TextField), '  Water  ');
+      await tester.tap(find.text('Save'));
+      await waitForSnackBar(tester, 'Note saved');
+
+      expect(viewerTitle(tester), 'Water');
+      expect((await billsIn(tester, dec)).single.note, 'Water');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Water'), findsOneWidget);
+    });
+
+    testWidgets('clearing the note labels the bill with its date again', (
+      tester,
+    ) async {
+      final dec12 = DateTime(2026, 12, 12, 10).millisecondsSinceEpoch;
+      await pumpApp(
+        tester,
+        bills: [storedBill(dec, addedAt: dec12, note: 'Electricity')],
+      );
+      await openBill(tester, 'Electricity');
+
+      await tapAction(tester, 'Edit note');
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.tap(find.text('Save'));
+      await waitForSnackBar(tester, 'Note saved');
+
+      expect(viewerTitle(tester), '12 Dec');
+      expect((await billsIn(tester, dec)).single.note, isNull);
+    });
+
+    testWidgets('cancelling the delete confirmation keeps the bill', (
+      tester,
+    ) async {
+      await pumpApp(tester, bills: [storedBill(dec, note: 'Rent')]);
+      await openBill(tester, 'Rent');
+
+      await tapAction(tester, 'Delete');
+      expect(find.text('Delete this bill?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(viewerTitle(tester), 'Rent');
+      expect(await billsIn(tester, dec), hasLength(1));
+    });
+
+    testWidgets('deleting a bill removes it and its file and shows the next '
+        'one', (tester) async {
+      final rent = storedBill(dec, addedAt: 1, note: 'Rent');
+      await pumpApp(
+        tester,
+        bills: [
+          rent,
+          storedBill(dec, addedAt: 2, note: 'Petrol'),
+        ],
+      );
+      await openBill(tester, 'Rent');
+
+      await tapAction(tester, 'Delete');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Delete'),
+        ),
+      );
+      await waitForSnackBar(tester, 'Bill deleted');
+
+      expect(viewerTitle(tester), 'Petrol');
+      expect((await billsIn(tester, dec)).single.note, 'Petrol');
+      expect(File(p.join(tempDir.path, rent.filePath)).existsSync(), isFalse);
+    });
+
+    testWidgets("deleting a month's last bill goes back to Home, where the "
+        'month is gone', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: 1, note: 'Rent'),
+          storedBill(dec, addedAt: 2, note: 'Petrol'),
+        ],
+      );
+      await openBill(tester, 'Petrol');
+
+      // Petrol is the last page, so the pager steps back to Rent.
+      for (final expected in ['Rent', null]) {
+        await letFileReadsFinish(tester);
+        await tapAction(tester, 'Delete');
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('Delete'),
+          ),
+        );
+        await waitForSnackBar(tester, 'Bill deleted');
+        if (expected != null) expect(viewerTitle(tester), expected);
+      }
+
+      await pumpUntilFound(tester, find.text('No bills yet'));
+      await tester.pumpAndSettle(); // the viewer and month screen slide away
+      expect(find.byType(BillViewerScreen), findsNothing);
+      expect(await billsIn(tester, dec), isEmpty);
+    });
+
+    testWidgets('Move files the bill under the month picked, and both months '
+        'update', (tester) async {
+      const nov = YearMonth(2026, 11);
+      final rent = storedBill(dec, addedAt: 1, note: 'Rent');
+      await pumpApp(
+        tester,
+        bills: [
+          rent,
+          storedBill(dec, addedAt: 2, note: 'Petrol'),
+        ],
+      );
+      await openBill(tester, 'Rent');
+
+      await tapAction(tester, 'Move');
+      // The bill's own month starts selected, and moving there is disabled.
+      final moveButton = find.widgetWithText(FilledButton, 'Move to Dec 2026');
+      expect(tester.widget<FilledButton>(moveButton).onPressed, isNull);
+      await tester.tap(find.text('Nov'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move to Nov 2026'));
+      await waitForSnackBar(tester, 'Moved to Nov 2026');
+
+      expect(viewerTitle(tester), 'Petrol');
+      final moved = (await billsIn(tester, nov)).single;
+      expect(moved.note, 'Rent');
+      expect(
+        File(p.join(tempDir.path, 'bills/2026-11/${rent.id}.jpg')).existsSync(),
+        isTrue,
+      );
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await pumpUntilFound(tester, find.text('Nov 2026'));
+      expect(find.text('1 bill'), findsNWidgets(2));
     });
   });
 }

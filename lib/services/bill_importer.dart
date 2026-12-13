@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../data/bill_repository.dart';
 import '../models/bill.dart';
 import '../models/year_month.dart';
+import '../utils/bill_paths.dart';
 import '../utils/file_types.dart';
 
 /// Thrown when asked to import a file that is neither an image nor a PDF.
@@ -60,7 +61,7 @@ class BillImporter {
     };
     // Stored with forward slashes whatever the OS, so the DB value is stable.
     final relativePath = p.posix.join('bills', month.key, '$id.$extension');
-    final file = File(p.join(_docsDir.path, relativePath));
+    final file = billFile(_docsDir, relativePath);
     await file.parent.create(recursive: true);
     await file.writeAsBytes(bytes);
 
