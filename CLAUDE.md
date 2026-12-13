@@ -9,7 +9,7 @@ Full original brief: PROJECT_BRIEF.md (if present).
 - Before each milestone, list the packages added, the `pubspec.yaml` changes and any Android config.
 - Prefer simple, readable code over clever abstractions.
 - Make sure you run a code-review after you commit some changes, then fix those issues and commit a new issue fixed version. 
-
+- Do not add unnecessary fallbacks, double same use case function
 
 ## v1 scope (everything except PDF export)
 1. **Add bills**: a "+" button opens a sheet with Camera, Gallery (multi-select) and Files (images + PDFs). Adding from inside a month folder pre-selects that month.
