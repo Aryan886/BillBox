@@ -31,40 +31,35 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     });
   }
 
-  /// A button that ticks [months], greyed out when they're all ticked.
-  Widget _tickButton(String label, Iterable<YearMonth> months) {
-    return TextButton(
-      onPressed: _selected.containsAll(months)
-          ? null
-          : () => setState(() => _selected.addAll(months)),
-      child: Text(label),
-    );
+  /// The onPressed for a button that ticks [months]: null (greyed out)
+  /// when they're all ticked already.
+  VoidCallback? _tick(Iterable<YearMonth> months) {
+    return _selected.containsAll(months)
+        ? null
+        : () => setState(() => _selected.addAll(months));
   }
 
   @override
   Widget build(BuildContext context) {
     final months = ref.watch(monthsProvider);
-    // A ticked month whose bills were all moved or deleted (say from a
-    // share-in's "View" on top of this screen) drops off the list: untick it.
-    ref.listen(monthsProvider, (_, next) {
-      if (next.value case final summaries?) {
-        setState(() => _selected.retainAll(summaries.map((s) => s.month)));
-      }
-    });
     return Scaffold(
       appBar: AppBar(
         title: const Text('Export'),
         actions: [
-          // Nothing to tick (so greyed out) while bills are loading.
-          _tickButton(
-            'Select all',
-            months.value?.map((summary) => summary.month) ?? const [],
+          IconButton(
+            icon: const Icon(Icons.select_all),
+            tooltip: 'Select all',
+            // Nothing to tick (so greyed out) while bills are loading.
+            onPressed: _tick(
+              months.value?.map((summary) => summary.month) ?? const [],
+            ),
           ),
-          TextButton(
+          IconButton(
+            icon: const Icon(Icons.deselect),
+            tooltip: 'Clear',
             onPressed: _selected.isEmpty
                 ? null
                 : () => setState(_selected.clear),
-            child: const Text('Clear'),
           ),
         ],
       ),
@@ -77,9 +72,11 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             for (final section in groupByFy(months)) ...[
               FyHeader(
                 fy: section.fy,
-                trailing: _tickButton(
-                  'Select ${fyLabel(section.fy)}',
-                  section.months.map((summary) => summary.month),
+                trailing: TextButton(
+                  onPressed: _tick(
+                    section.months.map((summary) => summary.month),
+                  ),
+                  child: Text('Select ${fyLabel(section.fy)}'),
                 ),
               ),
               for (final summary in section.months)

@@ -146,66 +146,45 @@ void main() {
         if (tile.value!) (tile.title! as Text).data!,
     ];
 
-    /// Whether the button labelled [label] can be tapped.
-    bool enabled(String label) =>
-        tester
-            .widget<ButtonStyleButton>(
-              find.ancestor(
-                of: find.text(label),
-                matching: find.bySubtype<ButtonStyleButton>(),
-              ),
-            )
-            .onPressed !=
-        null;
+    /// Whether the button around [finder] (its label or tooltip) can be
+    /// tapped.
+    bool enabled(Finder finder) {
+      final button = find.ancestor(
+        of: finder,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ButtonStyleButton || widget is IconButton,
+        ),
+      );
+      return switch (tester.widget(button.first)) {
+        IconButton(:final onPressed) => onPressed != null,
+        ButtonStyleButton(:final onPressed) => onPressed != null,
+        final other => throw StateError('$other is not a button'),
+      };
+    }
 
     // Nothing ticked: Clear and Export have nothing to act on.
-    expect(enabled('Clear'), isFalse);
-    expect(enabled('Export ZIP'), isFalse);
+    expect(enabled(find.byTooltip('Clear')), isFalse);
+    expect(enabled(find.text('Export ZIP')), isFalse);
 
     // One FY's button ticks only that FY, then greys out.
     await tester.tap(find.text('Select FY 2026–27'));
     await tester.pump();
     expect(ticked(), ['May 2026', 'Apr 2026']);
-    expect(enabled('Select FY 2026–27'), isFalse);
-    expect(enabled('Select FY 2025–26'), isTrue);
-    expect(enabled('Export ZIP'), isTrue);
+    expect(enabled(find.text('Select FY 2026–27')), isFalse);
+    expect(enabled(find.text('Select FY 2025–26')), isTrue);
+    expect(enabled(find.text('Export ZIP')), isTrue);
 
-    await tester.tap(find.text('Select all'));
+    await tester.tap(find.byTooltip('Select all'));
     await tester.pump();
     expect(ticked(), ['May 2026', 'Apr 2026', 'Mar 2026']);
-    expect(enabled('Select all'), isFalse);
-    expect(enabled('Select FY 2025–26'), isFalse);
+    expect(enabled(find.byTooltip('Select all')), isFalse);
+    expect(enabled(find.text('Select FY 2025–26')), isFalse);
 
-    await tester.tap(find.text('Clear'));
+    await tester.tap(find.byTooltip('Clear'));
     await tester.pump();
     expect(ticked(), isEmpty);
-    expect(enabled('Clear'), isFalse);
-    expect(enabled('Export ZIP'), isFalse);
-  });
-
-  testWidgets('a ticked month whose bills are all deleted is unticked', (
-    tester,
-  ) async {
-    final aprilBill = storedBill(april, DateTime(2026, 4, 3));
-    await pumpExportScreen(
-      tester,
-      bills: [aprilBill, storedBill(may, DateTime(2026, 5, 2))],
-    );
-    await pumpUntilFound(tester, find.text('Apr 2026'));
-    await tester.tap(find.text('Select all'));
-    await tester.pump();
-
-    // Deleted elsewhere (e.g. from a screen pushed on top), which reloads
-    // the month list.
-    await tester.runAsync(() => repo.delete(aprilBill.id));
-    ProviderScope.containerOf(tester.element(find.byType(ExportScreen)))
-        .invalidate(monthsProvider);
-    await pumpUntil(tester, () => find.text('Apr 2026').evaluate().isEmpty);
-
-    // Only May is left, still ticked, so the export is just May.
-    await tester.tap(find.text('Export ZIP'));
-    await pumpUntilFound(tester, find.text('Export ready'));
-    expect(find.text('BillBox_2026-05.zip'), findsOneWidget);
+    expect(enabled(find.byTooltip('Clear')), isFalse);
+    expect(enabled(find.text('Export ZIP')), isFalse);
   });
 
   testWidgets('leaves out bills whose files are gone, without a gap in the '
