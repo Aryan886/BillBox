@@ -124,13 +124,12 @@ void main() {
     ]);
   });
 
-  testWidgets('leaves out bills whose files are gone and warns about them', (
-    tester,
-  ) async {
-    final gone = storedBill(april, DateTime(2026, 4, 9));
+  testWidgets('leaves out bills whose files are gone, without a gap in the '
+      'numbering, and warns about them', (tester) async {
+    final gone = storedBill(april, DateTime(2026, 4, 3));
     await pumpExportScreen(
       tester,
-      bills: [storedBill(april, DateTime(2026, 4, 3)), gone],
+      bills: [gone, storedBill(april, DateTime(2026, 4, 9))],
       missingFiles: [gone],
     );
     await pumpUntilFound(tester, find.text('Apr 2026'));
@@ -145,7 +144,7 @@ void main() {
       findsOneWidget,
     );
     expect(await zipContents(tester, 'BillBox_2026-04.zip'), [
-      '2026-04_Apr/2026-04-03_01.jpg',
+      '2026-04_Apr/2026-04-09_01.jpg',
     ]);
   });
 }

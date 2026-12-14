@@ -9,6 +9,7 @@ import '../utils/bill_count.dart';
 import '../widgets/add_bill_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/bill_thumbnail.dart';
+import '../widgets/fy_header.dart';
 import 'export_screen.dart';
 import 'month_screen.dart';
 
@@ -43,20 +44,7 @@ class HomeScreen extends ConsumerWidget {
             : CustomScrollView(
                 slivers: [
                   for (final section in groupByFy(months)) ...[
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.md,
-                      ),
-                      sliver: SliverToBoxAdapter(
-                        child: Text(
-                          fyLabel(section.fy),
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                    ),
+                    SliverToBoxAdapter(child: FyHeader(fy: section.fy)),
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.lg,

@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../utils/bill_count.dart';
 import '../utils/fy_utils.dart';
 import '../widgets/export_bills.dart';
+import '../widgets/fy_header.dart';
 
 /// Checklist of every month that has bills, grouped by financial year like
 /// the home screen. Export builds a ZIP of the ticked months.
@@ -42,18 +43,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         data: (months) => ListView(
           children: [
             for (final section in groupByFy(months)) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                  AppSpacing.xs,
-                ),
-                child: Text(
-                  fyLabel(section.fy),
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
+              FyHeader(fy: section.fy),
               for (final summary in section.months)
                 CheckboxListTile(
                   value: _selected.contains(summary.month),

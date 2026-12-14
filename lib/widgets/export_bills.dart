@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../data/providers.dart';
+import '../models/bill.dart';
 import '../models/year_month.dart';
 import '../screens/export_result_screen.dart';
 import '../utils/bill_paths.dart';
@@ -18,16 +19,7 @@ import 'batch_progress.dart';
 /// A bill whose file is gone from storage is left out and counted; the
 /// result screen warns about it.
 Future<void> exportBills(BuildContext context, Set<YearMonth> months) {
-  // Batches run one at a time (see BatchQueue), so a share arriving
-  // mid-export opens its sheet after the export, not over its dialog.
-  final queue = ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(batchQueueProvider);
-  return queue.run(() async {
-    if (!context.mounted) return;
-    await _exportBills(context, months);
-  });
+  return runQueued(context, () => _exportBills(context, months));
 }
 
 Future<void> _exportBills(BuildContext context, Set<YearMonth> months) async {
@@ -44,18 +36,16 @@ Future<void> _exportBills(BuildContext context, Set<YearMonth> months) async {
   final bills = [
     for (final month in sorted) ...await repository.billsIn(month),
   ];
-  final entries = zipEntriesFor(bills);
 
   // A bill whose file is gone (deleted from storage outside BillBox) is
-  // left out and reported. Checked up front, so any failure while writing
-  // means the ZIP itself is broken.
-  final present = <ZipEntry>[];
-  for (final entry in entries) {
-    if (await billFile(docsDir, entry.bill.filePath).exists()) {
-      present.add(entry);
-    }
+  // left out and reported. Checked before numbering, so the counters have
+  // no gaps, and before writing, so any failure while writing means the
+  // ZIP itself is broken.
+  final present = <Bill>[];
+  for (final bill in bills) {
+    if (await billFile(docsDir, bill.filePath).exists()) present.add(bill);
   }
-  final missing = entries.length - present.length;
+  final missingCount = bills.length - present.length;
   if (present.isEmpty) {
     messenger.showSnackBar(
       const SnackBar(
@@ -78,7 +68,7 @@ Future<void> _exportBills(BuildContext context, Set<YearMonth> months) async {
   final failed = await runBatch(
     navigator,
     verb: 'Exporting',
-    items: present,
+    items: zipEntriesFor(present),
     action: (entry) =>
         encoder.addFile(billFile(docsDir, entry.bill.filePath), entry.zipPath),
   );
@@ -95,7 +85,7 @@ Future<void> _exportBills(BuildContext context, Set<YearMonth> months) async {
     ExportResultScreen.route(
       zip: zip,
       sizeBytes: await zip.length(),
-      missing: missing,
+      missingCount: missingCount,
     ),
   );
 }

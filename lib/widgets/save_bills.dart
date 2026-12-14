@@ -25,21 +25,11 @@ Future<void> saveBills(
   required BillSource source,
   YearMonth? openMonth,
 }) {
-  // Batches run one at a time: see BatchQueue.
-  final queue = ProviderScope.containerOf(
+  return runQueued(
     context,
-    listen: false,
-  ).read(batchQueueProvider);
-  return queue.run(() async {
-    // The caller may have closed while earlier flows ran.
-    if (!context.mounted) return;
-    await _saveBills(
-      context,
-      files: files,
-      source: source,
-      openMonth: openMonth,
-    );
-  });
+    () =>
+        _saveBills(context, files: files, source: source, openMonth: openMonth),
+  );
 }
 
 Future<void> _saveBills(

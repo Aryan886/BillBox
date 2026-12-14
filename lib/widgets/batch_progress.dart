@@ -1,7 +1,25 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/providers.dart';
 
 import '../theme/app_theme.dart';
+
+/// Runs [flow] once every batch queued before it has finished (see
+/// BatchQueue), so a share arriving meanwhile opens its sheet after [flow]
+/// instead of on top of it. Skipped if [context]'s screen closed while
+/// waiting.
+Future<void> runQueued(BuildContext context, Future<void> Function() flow) {
+  final queue = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(batchQueueProvider);
+  return queue.run(() async {
+    if (!context.mounted) return;
+    await flow();
+  });
+}
 
 /// Runs [action] on each of [items], one at a time, behind a blocking
 /// "Saving 3 of 12…" dialog ([verb] is the first word). A failed item is

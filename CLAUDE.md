@@ -35,7 +35,7 @@ Full original brief: PROJECT_BRIEF.md (if present).
 10. **Multi-select**: long-press to start, bulk move and bulk delete.
 11. **ZIP export**:
     - Month checklist with "Select FY xxxx–yy", "Select all" and "Clear".
-    - One folder per month (`2026-04_Apr/`), inside it one folder per note (`Electricity/`, notes matched ignoring case and spaces); bills without a note sit loose in the month folder. Files named by date added + counter within their folder (`2026-04-12_01.jpg`); PDFs stay PDFs. ZIP named `BillBox_2026-04_to_2027-03.zip`.
+    - One folder per month (`2026-04_Apr/`), inside it one folder per note (`Electricity/`, notes matched ignoring case and spaces, spelled like the earliest bill's note, characters illegal in file names become `_`); bills without a note sit loose in the month folder. A bill whose file is missing from storage is left out, and the result screen warns about it. Files named by date added + counter within their folder (`2026-04-12_01.jpg`); PDFs stay PDFs. ZIP named `BillBox_2026-04_to_2027-03.zip`.
     - Show progress and the final size; warn if over 100 MB.
     - Result screen buttons: **Share** (share sheet) and **Save to device** (folder picker).
 

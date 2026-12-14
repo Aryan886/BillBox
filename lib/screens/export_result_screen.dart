@@ -15,22 +15,25 @@ class ExportResultScreen extends StatelessWidget {
     super.key,
     required this.zip,
     required this.sizeBytes,
-    required this.missing,
+    required this.missingCount,
   });
 
   final File zip;
   final int sizeBytes;
 
   /// How many bills were left out because their files are gone.
-  final int missing;
+  final int missingCount;
 
   static Route<void> route({
     required File zip,
     required int sizeBytes,
-    required int missing,
+    required int missingCount,
   }) => MaterialPageRoute(
-    builder: (_) =>
-        ExportResultScreen(zip: zip, sizeBytes: sizeBytes, missing: missing),
+    builder: (_) => ExportResultScreen(
+      zip: zip,
+      sizeBytes: sizeBytes,
+      missingCount: missingCount,
+    ),
   );
 
   Future<void> _share() => SharePlus.instance.share(
@@ -61,7 +64,7 @@ class ExportResultScreen extends StatelessWidget {
             textAlign: TextAlign.center,
             style: textTheme.bodyLarge?.copyWith(color: AppColors.body),
           ),
-          if (missing > 0) ...[
+          if (missingCount > 0) ...[
             const SizedBox(height: AppSpacing.s2xl),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,7 +73,7 @@ class ExportResultScreen extends StatelessWidget {
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
                   child: Text(
-                    '${billCountLabel(missing)} left out: '
+                    '${billCountLabel(missingCount)} left out: '
                     "deleted from the phone's storage.",
                     style: textTheme.bodyLarge,
                   ),
