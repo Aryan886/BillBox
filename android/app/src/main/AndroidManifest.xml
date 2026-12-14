@@ -9,7 +9,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -28,8 +28,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- Share-in (flutter_sharing_intent): one or many images and PDFs
-                 from WhatsApp, Gmail and other apps. singleTop above sends a
-                 share to the running app instead of starting a second one. -->
+                 from WhatsApp, Gmail and other apps. singleTask above sends a
+                 share to the running app (onNewIntent) instead of starting a
+                 second BillBox inside the sending app's task. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <action android:name="android.intent.action.SEND_MULTIPLE"/>

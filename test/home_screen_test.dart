@@ -49,9 +49,13 @@ void main() {
     expect(finder, findsOneWidget);
   }
 
-  /// [bills] are in the database before the app starts.
+  /// [bills] are in the database before the app starts. [launchedWith], if
+  /// given, is the share that launched the app (cold start): like the share
+  /// plugin, the stream delivers it first to its listener, then the live
+  /// [shares].
   Future<void> pumpApp(
     WidgetTester tester, {
+    Future<List<SharedFile>> Function()? launchedWith,
     ImageCompressor? compressImage,
     FilesPicker? camera,
     FilesPicker? files,
@@ -75,6 +79,12 @@ void main() {
     });
     shares = StreamController<List<SharedFile>>.broadcast();
     addTearDown(shares.close);
+    final launched = await launchedWith?.call();
+    Stream<List<SharedFile>> sharedFiles() async* {
+      if (launched != null) yield launched;
+      yield* shares.stream;
+    }
+
     final importer = BillImporter(
       repository: repo,
       docsDir: tempDir,
@@ -93,7 +103,7 @@ void main() {
             renderPdf ?? (path) async => Uint8List.fromList([7, 7, 7]),
           ),
           clockProvider.overrideWithValue(() => DateTime(2026, 12, 13)),
-          sharedFilesProvider.overrideWithValue(shares.stream),
+          sharedFilesProvider.overrideWithValue(sharedFiles()),
           shareCacheDirProvider.overrideWithValue(
             Directory(p.join(tempDir.path, 'fsi')),
           ),
@@ -1088,6 +1098,61 @@ void main() {
   });
 
   group('share-in', () {
+    testWidgets('a share that launched the app opens the Save to month '
+        'sheet', (tester) async {
+      late String pdf;
+      await pumpApp(
+        tester,
+        launchedWith: () async {
+          pdf = await sharedCopy(tester, 'Invoice.pdf', [37, 80, 68, 70]);
+          return [
+            SharedFile(
+              value: pdf,
+              type: SharedMediaType.FILE,
+              mimeType: 'application/pdf',
+            ),
+          ];
+        },
+      );
+
+      await waitForSheet(tester);
+      await tester.tap(find.text('Save to Dec 2026'));
+      await pumpUntilFound(tester, find.text('1 bill'));
+      expect(find.text('Saved to Dec 2026'), findsOneWidget);
+      expect(Directory(p.dirname(pdf)).existsSync(), isFalse);
+    });
+
+    testWidgets('a share of many files that launched the app saves them all', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        launchedWith: () async => [
+          for (var i = 1; i <= 3; i++)
+            SharedFile(
+              value: await sharedCopy(tester, 'IMG-20261213-WA000$i.jpg'),
+              type: SharedMediaType.IMAGE,
+              mimeType: 'image/jpeg',
+            ),
+          SharedFile(
+            value: await sharedCopy(tester, 'Invoice.pdf', [37, 80, 68, 70]),
+            type: SharedMediaType.FILE,
+            mimeType: 'application/pdf',
+          ),
+        ],
+      );
+
+      await waitForSheet(tester);
+      await tester.tap(find.text('Save to Dec 2026'));
+
+      await pumpUntilFound(tester, find.text('4 bills'));
+      expect(find.text('Saved to Dec 2026'), findsOneWidget);
+      final bills = await tester.runAsync(
+        () => repo.billsIn(const YearMonth(2026, 12)),
+      );
+      expect(bills!.map((b) => b.source).toSet(), {BillSource.share});
+    });
+
     testWidgets('shared images and PDFs open the Save to month sheet on the '
         'current month, are saved as shared bills, and their cache copies '
         'are deleted', (tester) async {
