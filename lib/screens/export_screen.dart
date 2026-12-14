@@ -31,9 +31,8 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     });
   }
 
-  /// A button that ticks [months], greyed out when they're all ticked
-  /// already (it only ever adds; Clear is how you untick).
-  Widget _selectButton(String label, Iterable<YearMonth> months) {
+  /// A button that ticks [months], greyed out when they're all ticked.
+  Widget _tickButton(String label, Iterable<YearMonth> months) {
     return TextButton(
       onPressed: _selected.containsAll(months)
           ? null
@@ -45,11 +44,19 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   @override
   Widget build(BuildContext context) {
     final months = ref.watch(monthsProvider);
+    // A ticked month whose bills were all moved or deleted (say from a
+    // share-in's "View" on top of this screen) drops off the list: untick it.
+    ref.listen(monthsProvider, (_, next) {
+      if (next.value case final summaries?) {
+        setState(() => _selected.retainAll(summaries.map((s) => s.month)));
+      }
+    });
     return Scaffold(
       appBar: AppBar(
         title: const Text('Export'),
         actions: [
-          _selectButton(
+          // Nothing to tick (so greyed out) while bills are loading.
+          _tickButton(
             'Select all',
             months.value?.map((summary) => summary.month) ?? const [],
           ),
@@ -70,7 +77,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
             for (final section in groupByFy(months)) ...[
               FyHeader(
                 fy: section.fy,
-                trailing: _selectButton(
+                trailing: _tickButton(
                   'Select ${fyLabel(section.fy)}',
                   section.months.map((summary) => summary.month),
                 ),

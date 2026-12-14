@@ -183,6 +183,31 @@ void main() {
     expect(enabled('Export ZIP'), isFalse);
   });
 
+  testWidgets('a ticked month whose bills are all deleted is unticked', (
+    tester,
+  ) async {
+    final aprilBill = storedBill(april, DateTime(2026, 4, 3));
+    await pumpExportScreen(
+      tester,
+      bills: [aprilBill, storedBill(may, DateTime(2026, 5, 2))],
+    );
+    await pumpUntilFound(tester, find.text('Apr 2026'));
+    await tester.tap(find.text('Select all'));
+    await tester.pump();
+
+    // Deleted elsewhere (e.g. from a screen pushed on top), which reloads
+    // the month list.
+    await tester.runAsync(() => repo.delete(aprilBill.id));
+    ProviderScope.containerOf(tester.element(find.byType(ExportScreen)))
+        .invalidate(monthsProvider);
+    await pumpUntil(tester, () => find.text('Apr 2026').evaluate().isEmpty);
+
+    // Only May is left, still ticked, so the export is just May.
+    await tester.tap(find.text('Export ZIP'));
+    await pumpUntilFound(tester, find.text('Export ready'));
+    expect(find.text('BillBox_2026-05.zip'), findsOneWidget);
+  });
+
   testWidgets('leaves out bills whose files are gone, without a gap in the '
       'numbering, and warns about them', (tester) async {
     final gone = storedBill(april, DateTime(2026, 4, 3));
