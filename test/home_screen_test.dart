@@ -49,13 +49,13 @@ void main() {
     expect(finder, findsOneWidget);
   }
 
-  /// [bills] are in the database before the app starts. [launchShare], if
+  /// [bills] are in the database before the app starts. [launchedWith], if
   /// given, is the share that launched the app (cold start): like the share
   /// plugin, the stream delivers it first to its listener, then the live
   /// [shares].
   Future<void> pumpApp(
     WidgetTester tester, {
-    Future<List<SharedFile>> Function()? launchShare,
+    Future<List<SharedFile>> Function()? launchedWith,
     ImageCompressor? compressImage,
     FilesPicker? camera,
     FilesPicker? files,
@@ -79,7 +79,7 @@ void main() {
     });
     shares = StreamController<List<SharedFile>>.broadcast();
     addTearDown(shares.close);
-    final launched = await launchShare?.call();
+    final launched = await launchedWith?.call();
     Stream<List<SharedFile>> sharedFiles() async* {
       if (launched != null) yield launched;
       yield* shares.stream;
@@ -1103,7 +1103,7 @@ void main() {
       late String pdf;
       await pumpApp(
         tester,
-        launchShare: () async {
+        launchedWith: () async {
           pdf = await sharedCopy(tester, 'Invoice.pdf', [37, 80, 68, 70]);
           return [
             SharedFile(
@@ -1127,7 +1127,7 @@ void main() {
     ) async {
       await pumpApp(
         tester,
-        launchShare: () async => [
+        launchedWith: () async => [
           for (var i = 1; i <= 3; i++)
             SharedFile(
               value: await sharedCopy(tester, 'IMG-20261213-WA000$i.jpg'),
