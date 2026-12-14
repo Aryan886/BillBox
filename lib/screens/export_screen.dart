@@ -31,11 +31,38 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     });
   }
 
+  /// The onPressed for a button that ticks [months]: null (greyed out)
+  /// when they're all ticked already.
+  VoidCallback? _tick(Iterable<YearMonth> months) {
+    return _selected.containsAll(months)
+        ? null
+        : () => setState(() => _selected.addAll(months));
+  }
+
   @override
   Widget build(BuildContext context) {
     final months = ref.watch(monthsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Export')),
+      appBar: AppBar(
+        title: const Text('Export'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.select_all),
+            tooltip: 'Select all',
+            // Nothing to tick (so greyed out) while bills are loading.
+            onPressed: _tick(
+              months.value?.map((summary) => summary.month) ?? const [],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.deselect),
+            tooltip: 'Clear',
+            onPressed: _selected.isEmpty
+                ? null
+                : () => setState(_selected.clear),
+          ),
+        ],
+      ),
       body: months.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) =>
@@ -43,7 +70,15 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         data: (months) => ListView(
           children: [
             for (final section in groupByFy(months)) ...[
-              FyHeader(fy: section.fy),
+              FyHeader(
+                fy: section.fy,
+                trailing: TextButton(
+                  onPressed: _tick(
+                    section.months.map((summary) => summary.month),
+                  ),
+                  child: Text('Select ${fyLabel(section.fy)}'),
+                ),
+              ),
               for (final summary in section.months)
                 CheckboxListTile(
                   value: _selected.contains(summary.month),
