@@ -20,6 +20,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'helpers.dart';
+
 void main() {
   late Database db;
   late BillRepository repo;
@@ -31,23 +33,6 @@ void main() {
   var shareCopies = 0;
 
   setUpAll(sqfliteFfiInit);
-
-  /// Widget tests run on a fake clock, but the database and file writes are
-  /// real I/O. This lets real time pass in small steps until [done] is true.
-  Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
-    for (var i = 0; i < 150 && !done(); i++) {
-      await tester.runAsync(
-        () => Future.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump();
-    }
-  }
-
-  /// [pumpUntil] [finder] finds exactly one widget.
-  Future<void> pumpUntilFound(WidgetTester tester, Finder finder) async {
-    await pumpUntil(tester, () => finder.evaluate().isNotEmpty);
-    expect(finder, findsOneWidget);
-  }
 
   /// [bills] are in the database before the app starts. [launchedWith], if
   /// given, is the share that launched the app (cold start): like the share
