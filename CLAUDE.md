@@ -8,7 +8,8 @@ Full original brief: PROJECT_BRIEF.md (if present).
 - Build one milestone at a time. Explain what each piece does and why before moving on.
 - Before each milestone, list the packages added, the `pubspec.yaml` changes and any Android config.
 - Prefer simple, readable code over clever abstractions.
-- Make sure you run a code-review after you commit some changes, then fix those issues and commit a new fixed version(after clarifying with me what needs to fixed and changes which you'll be making). 
+- Run a quality check using the /simplify skill once the changes are implemented
+- Then run a code-review after you commit some changes, then fix those issues and commit a new fixed version(after clarifying with me what needs to fixed and changes which you'll be making). 
 - Do not add unnecessary fallbacks, double same use case function
 
 ## v1 scope (everything except PDF export)
@@ -34,7 +35,7 @@ Full original brief: PROJECT_BRIEF.md (if present).
 10. **Multi-select**: long-press to start, bulk move and bulk delete.
 11. **ZIP export**:
     - Month checklist with "Select FY xxxx–yy", "Select all" and "Clear".
-    - One folder per month (`2026-04_Apr/`); files named `2026-04-12_Electricity_01.jpg`; PDFs stay PDFs.
+    - One folder per month (`2026-04_Apr/`), inside it one folder per note (`Electricity/`, notes matched ignoring case and spaces); bills without a note sit loose in the month folder. Files named by date added + counter within their folder (`2026-04-12_01.jpg`); PDFs stay PDFs. ZIP named `BillBox_2026-04_to_2027-03.zip`.
     - Show progress and the final size; warn if over 100 MB.
     - Result screen buttons: **Share** (share sheet) and **Save to device** (folder picker).
 

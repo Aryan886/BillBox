@@ -36,9 +36,9 @@ Future<void> main() async {
   final docsDir = await getApplicationDocumentsDirectory();
   // On Android this is the app cache dir; the share plugin copies into
   // its "fsi" folder.
-  final shareCacheDir = Directory(
-    p.join((await getTemporaryDirectory()).path, 'fsi'),
-  );
+  final cacheDir = await getTemporaryDirectory();
+  final shareCacheDir = Directory(p.join(cacheDir.path, 'fsi'));
+  final exportDir = Directory(p.join(cacheDir.path, 'exports'));
   final importer = BillImporter(
     repository: repository,
     docsDir: docsDir,
@@ -54,6 +54,7 @@ Future<void> main() async {
         billImporterProvider.overrideWithValue(importer),
         docsDirProvider.overrideWithValue(docsDir),
         shareCacheDirProvider.overrideWithValue(shareCacheDir),
+        exportDirProvider.overrideWithValue(exportDir),
       ],
       child: const BillBoxApp(),
     ),

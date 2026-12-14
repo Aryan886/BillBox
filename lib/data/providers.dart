@@ -64,6 +64,13 @@ final shareCacheDirProvider = Provider<Directory>((ref) {
   throw UnimplementedError('shareCacheDirProvider is overridden in main()');
 });
 
+/// Where exported ZIPs are written (`<cache>/exports`). Each export empties
+/// it first, so only the latest ZIP takes up space. Async to look up, so
+/// main() overrides this.
+final exportDirProvider = Provider<Directory>((ref) {
+  throw UnimplementedError('exportDirProvider is overridden in main()');
+});
+
 /// Files shared into BillBox from other apps: first the share that launched
 /// the app, if any, then each share that arrives while it runs. A provider
 /// so widget tests can share fake files.

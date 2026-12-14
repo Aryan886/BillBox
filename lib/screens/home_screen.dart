@@ -9,6 +9,7 @@ import '../utils/bill_count.dart';
 import '../widgets/add_bill_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/bill_thumbnail.dart';
+import 'export_screen.dart';
 import 'month_screen.dart';
 
 /// Home screen: month folders in one section per financial year, newest
@@ -21,7 +22,18 @@ class HomeScreen extends ConsumerWidget {
     final months = ref.watch(monthsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('BillBox')),
+      appBar: AppBar(
+        title: const Text('BillBox'),
+        actions: [
+          // Nothing to export until a month has bills.
+          if (months.value?.isNotEmpty ?? false)
+            IconButton(
+              onPressed: () => Navigator.push(context, ExportScreen.route()),
+              icon: const Icon(Icons.ios_share_outlined),
+              tooltip: 'Export',
+            ),
+        ],
+      ),
       body: months.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) =>
@@ -30,7 +42,7 @@ class HomeScreen extends ConsumerWidget {
             ? const _EmptyState()
             : CustomScrollView(
                 slivers: [
-                  for (final section in _byFy(months)) ...[
+                  for (final section in groupByFy(months)) ...[
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(
                         AppSpacing.lg,
@@ -71,23 +83,6 @@ class HomeScreen extends ConsumerWidget {
       floatingActionButton: const AddBillButton(),
     );
   }
-}
-
-/// Splits [months] (newest first) into one section per financial year.
-/// Months of one FY are next to each other in that order, so each new FY
-/// starts a new section and the sections come out newest first too.
-typedef _FySection = ({int fy, List<MonthSummary> months});
-
-List<_FySection> _byFy(List<MonthSummary> months) {
-  final sections = <_FySection>[];
-  for (final summary in months) {
-    final fy = summary.month.fy;
-    if (sections.isEmpty || sections.last.fy != fy) {
-      sections.add((fy: fy, months: []));
-    }
-    sections.last.months.add(summary);
-  }
-  return sections;
 }
 
 /// One month folder: thumbnail on top, then "Dec 2026" and "7 bills".
