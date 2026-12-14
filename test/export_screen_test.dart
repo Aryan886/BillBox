@@ -124,6 +124,65 @@ void main() {
     ]);
   });
 
+  testWidgets('quick selects tick a whole FY, everything, or nothing', (
+    tester,
+  ) async {
+    const march = YearMonth(2026, 3); // FY 2025–26
+    await pumpExportScreen(
+      tester,
+      bills: [
+        storedBill(march, DateTime(2026, 3, 5)),
+        storedBill(april, DateTime(2026, 4, 3)),
+        storedBill(may, DateTime(2026, 5, 2)),
+      ],
+    );
+    await pumpUntilFound(tester, find.text('Apr 2026'));
+
+    /// The months that are ticked, by label.
+    List<String> ticked() => [
+      for (final tile in tester.widgetList<CheckboxListTile>(
+        find.byType(CheckboxListTile),
+      ))
+        if (tile.value!) (tile.title! as Text).data!,
+    ];
+
+    /// Whether the button labelled [label] can be tapped.
+    bool enabled(String label) =>
+        tester
+            .widget<ButtonStyleButton>(
+              find.ancestor(
+                of: find.text(label),
+                matching: find.bySubtype<ButtonStyleButton>(),
+              ),
+            )
+            .onPressed !=
+        null;
+
+    // Nothing ticked: Clear and Export have nothing to act on.
+    expect(enabled('Clear'), isFalse);
+    expect(enabled('Export ZIP'), isFalse);
+
+    // One FY's button ticks only that FY, then greys out.
+    await tester.tap(find.text('Select FY 2026–27'));
+    await tester.pump();
+    expect(ticked(), ['May 2026', 'Apr 2026']);
+    expect(enabled('Select FY 2026–27'), isFalse);
+    expect(enabled('Select FY 2025–26'), isTrue);
+    expect(enabled('Export ZIP'), isTrue);
+
+    await tester.tap(find.text('Select all'));
+    await tester.pump();
+    expect(ticked(), ['May 2026', 'Apr 2026', 'Mar 2026']);
+    expect(enabled('Select all'), isFalse);
+    expect(enabled('Select FY 2025–26'), isFalse);
+
+    await tester.tap(find.text('Clear'));
+    await tester.pump();
+    expect(ticked(), isEmpty);
+    expect(enabled('Clear'), isFalse);
+    expect(enabled('Export ZIP'), isFalse);
+  });
+
   testWidgets('leaves out bills whose files are gone, without a gap in the '
       'numbering, and warns about them', (tester) async {
     final gone = storedBill(april, DateTime(2026, 4, 3));

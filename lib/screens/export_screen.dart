@@ -31,11 +31,36 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     });
   }
 
+  /// A button that ticks [months], greyed out when they're all ticked
+  /// already (it only ever adds; Clear is how you untick).
+  Widget _selectButton(String label, Iterable<YearMonth> months) {
+    return TextButton(
+      onPressed: _selected.containsAll(months)
+          ? null
+          : () => setState(() => _selected.addAll(months)),
+      child: Text(label),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final months = ref.watch(monthsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Export')),
+      appBar: AppBar(
+        title: const Text('Export'),
+        actions: [
+          _selectButton(
+            'Select all',
+            months.value?.map((summary) => summary.month) ?? const [],
+          ),
+          TextButton(
+            onPressed: _selected.isEmpty
+                ? null
+                : () => setState(_selected.clear),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
       body: months.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) =>
@@ -43,7 +68,13 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         data: (months) => ListView(
           children: [
             for (final section in groupByFy(months)) ...[
-              FyHeader(fy: section.fy),
+              FyHeader(
+                fy: section.fy,
+                trailing: _selectButton(
+                  'Select ${fyLabel(section.fy)}',
+                  section.months.map((summary) => summary.month),
+                ),
+              ),
               for (final summary in section.months)
                 CheckboxListTile(
                   value: _selected.contains(summary.month),
