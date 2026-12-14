@@ -25,4 +25,23 @@ void main() {
       expect(billFileTypeFor(path), isNull, reason: path);
     }
   });
+
+  test('with no known extension, the MIME type decides', () {
+    expect(
+      billFileTypeFor('/x/invoice', mimeType: 'application/pdf'),
+      BillFileType.pdf,
+    );
+    expect(
+      billFileTypeFor('/x/IMG_1', mimeType: 'image/heic'),
+      BillFileType.image,
+    );
+    expect(billFileTypeFor('/x/clip', mimeType: 'video/mp4'), isNull);
+  });
+
+  test('a known extension wins over the MIME type', () {
+    expect(
+      billFileTypeFor('/x/a.pdf', mimeType: 'application/octet-stream'),
+      BillFileType.pdf,
+    );
+  });
 }

@@ -44,13 +44,17 @@ class BillImporter {
   /// Saves the file at [sourcePath] as a bill filed under [month], with an
   /// optional [note]. Images are compressed to JPEG; PDFs are copied as they
   /// are. Throws [UnsupportedBillFileException] for any other file.
+  ///
+  /// [mimeType] is the type the sending app gave a shared file; see
+  /// [billFileTypeFor] for how it's used.
   Future<Bill> importFile(
     String sourcePath, {
     required BillSource source,
     required YearMonth month,
     String? note,
+    String? mimeType,
   }) async {
-    final fileType = billFileTypeFor(sourcePath);
+    final fileType = billFileTypeFor(sourcePath, mimeType: mimeType);
     if (fileType == null) throw UnsupportedBillFileException(sourcePath);
 
     final now = _now();

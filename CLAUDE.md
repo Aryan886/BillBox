@@ -48,7 +48,7 @@ Full original brief: PROJECT_BRIEF.md (if present).
 | Database | `sqflite` (plain SQL, single `bills` table) |
 | Camera and gallery | `image_picker` |
 | Files and Save to device | `file_picker` |
-| Share-in | `flutter_sharing_intent` (not added yet: M5 adds it; chosen over `receive_sharing_intent` in #14) |
+| Share-in | `flutter_sharing_intent` (chosen over `receive_sharing_intent` in #14) |
 | Compression | `flutter_image_compress` |
 | PDF viewing and thumbnails | `pdfx` |
 | ZIP | `archive` |

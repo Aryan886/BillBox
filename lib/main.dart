@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +15,7 @@ import 'screens/home_screen.dart';
 import 'services/bill_importer.dart';
 import 'services/image_compressor.dart';
 import 'theme/app_theme.dart';
+import 'widgets/share_in_listener.dart';
 
 Future<void> main() async {
   // Needed before using plugins (sqflite) ahead of runApp.
@@ -31,6 +34,11 @@ Future<void> main() async {
   );
   final repository = BillRepository(db);
   final docsDir = await getApplicationDocumentsDirectory();
+  // On Android this is the app cache dir; the share plugin copies into
+  // its "fsi" folder.
+  final shareCacheDir = Directory(
+    p.join((await getTemporaryDirectory()).path, 'fsi'),
+  );
   final importer = BillImporter(
     repository: repository,
     docsDir: docsDir,
@@ -45,6 +53,7 @@ Future<void> main() async {
         billRepositoryProvider.overrideWithValue(repository),
         billImporterProvider.overrideWithValue(importer),
         docsDirProvider.overrideWithValue(docsDir),
+        shareCacheDirProvider.overrideWithValue(shareCacheDir),
       ],
       child: const BillBoxApp(),
     ),
@@ -59,7 +68,7 @@ class BillBoxApp extends StatelessWidget {
     return MaterialApp(
       title: 'BillBox',
       theme: buildAppTheme(),
-      home: const HomeScreen(),
+      home: const ShareInListener(child: HomeScreen()),
     );
   }
 }

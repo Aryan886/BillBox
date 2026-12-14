@@ -99,12 +99,13 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
-    final failed = await runBatch(
-      navigator,
-      verb: verb,
-      items: selected,
-      action: action,
-    );
+    // Queued, so a share that arrives meanwhile waits for this batch.
+    final failed = await ref
+        .read(batchQueueProvider)
+        .run(
+          () =>
+              runBatch(navigator, verb: verb, items: selected, action: action),
+        );
 
     if (mounted) setState(_selected.clear);
     ref.invalidate(monthsProvider);

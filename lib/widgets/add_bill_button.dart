@@ -6,10 +6,7 @@ import '../models/bill.dart';
 import '../models/year_month.dart';
 import '../services/pickers.dart';
 import '../theme/app_theme.dart';
-import '../screens/month_screen.dart';
-import '../utils/file_types.dart';
-import 'batch_progress.dart';
-import 'save_to_month_sheet.dart';
+import 'save_bills.dart';
 
 /// The "Add bill" button: opens the Camera / Gallery / Files sheet, asks
 /// which month to save to, then saves the picked files.
@@ -94,22 +91,14 @@ class AddBillButton extends ConsumerWidget {
     );
   }
 
-  /// Picks files with [pick], asks which month to file them under, then
-  /// saves them one by one and reports the outcome in a snackbar.
+  /// Picks files with [pick], then hands them to [saveBills].
   Future<void> _addBills(
     BuildContext context,
     FilesPicker pick,
     BillSource source,
   ) async {
-    // Grabbed before any await, so we never use context after the gap.
-    // The container (not this widget's ref) outlives the button, so the
-    // screens still refresh if it's gone by the time saving ends.
+    // Grabbed before the await, so we never use context after the gap.
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-    final container = ProviderScope.containerOf(context, listen: false);
-    final importer = container.read(billImporterProvider);
-    final today = container.read(clockProvider)();
-
     final List<String> paths;
     try {
       paths = await pick();
@@ -123,63 +112,12 @@ class AddBillButton extends ConsumerWidget {
       );
       return;
     }
-    if (paths.isEmpty || !context.mounted) return; // user backed out
-
-    // Don't ask for a month when nothing can be saved. In a mixed pick the
-    // unsupported files fail in the importer and count as failed.
-    if (paths.every((path) => billFileTypeFor(path) == null)) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Only images and PDFs can be added')),
-      );
-      return;
-    }
-
-    final target = await showSaveToMonthSheet(
+    if (!context.mounted) return;
+    await saveBills(
       context,
-      initialMonth: month ?? YearMonth.of(today),
-    );
-    if (target == null || !context.mounted) return; // cancelled: save nothing
-
-    // One file at a time, so only one image is ever in memory.
-    final failed = await runBatch(
-      navigator,
-      verb: 'Saving',
-      items: paths,
-      action: (path) => importer.importFile(
-        path,
-        source: source,
-        month: target.month,
-        note: target.note,
-      ),
-    );
-    container.invalidate(monthsProvider);
-    container.invalidate(billsInMonthProvider(target.month));
-
-    final saved = paths.length - failed;
-    final label = target.month.label;
-    final message = batchMessage(
-      done: saved,
-      failed: failed,
-      allDone: 'Saved to $label',
-      noneDone: paths.length == 1
-          ? "Couldn't add the bill"
-          : "Couldn't add the bills",
-      someDone: 'saved to $label',
-    );
-    // "View" opens the month the bills went to, unless that month's screen
-    // is the one already open.
-    final canView = saved > 0 && target.month != month;
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: canView
-            ? SnackBarAction(
-                label: 'View',
-                onPressed: () =>
-                    navigator.push(MonthScreen.route(target.month)),
-              )
-            : null,
-      ),
+      files: [for (final path in paths) (path: path, mimeType: null)],
+      source: source,
+      openMonth: month,
     );
   }
 }
