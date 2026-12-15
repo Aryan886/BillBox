@@ -85,14 +85,18 @@ class BillFolder {
       billsFrom(labelGroupsOf(monthBills, category));
 
   /// This folder's bills out of [groups], its category's label groups.
-  /// Labels match ignoring case, so the folder is still found after a
-  /// note edit changes its spelling.
-  List<Bill> billsFrom(LabelGroups groups) {
+  List<Bill> billsFrom(LabelGroups groups) =>
+      label == null ? groups.loose : labelFolderFrom(groups)?.bills ?? const [];
+
+  /// This label folder as it is now in [groups], or null for loose bills or
+  /// a label with no bills left. Labels match ignoring case, so the folder
+  /// is still found after a note edit changes its spelling.
+  LabelFolder? labelFolderFrom(LabelGroups groups) {
     final label = this.label?.toLowerCase();
-    if (label == null) return groups.loose;
+    if (label == null) return null;
     for (final folder in groups.folders) {
-      if (folder.name.toLowerCase() == label) return folder.bills;
+      if (folder.name.toLowerCase() == label) return folder;
     }
-    return const [];
+    return null;
   }
 }

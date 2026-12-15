@@ -214,7 +214,7 @@ void main() {
             .selected,
         isTrue,
       );
-      expect(enabled(tester, 'Move to Dec 2026'), isFalse);
+      expect(enabled(tester, 'Move to Dec 2026 · Kaccha bill'), isFalse);
     });
 
     testWidgets('changing only the category moves within the month', (
@@ -223,7 +223,7 @@ void main() {
       await openMoveSheet(tester);
 
       await tap(tester, 'GST');
-      await tap(tester, 'Move to Dec 2026');
+      await tap(tester, 'Move to Dec 2026 · GST');
 
       expect(result, (
         month: const YearMonth(2026, 12),
@@ -235,7 +235,7 @@ void main() {
       await openMoveSheet(tester);
 
       await tap(tester, 'Nov');
-      await tap(tester, 'Move to Nov 2026');
+      await tap(tester, 'Move to Nov 2026 · Kaccha bill');
 
       expect(result, (
         month: const YearMonth(2026, 11),

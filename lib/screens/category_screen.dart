@@ -52,7 +52,7 @@ class CategoryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return SelectableBillGrid(
       folder: BillFolder(month, category),
-      title: Text(placeLabel(month, category)),
+      title: (_) => Text(placeLabel(month, category)),
       header: (groups) {
         if (groups.folders.isEmpty && groups.loose.isEmpty) {
           return [const SliverToBoxAdapter(child: _EmptyCategory())];

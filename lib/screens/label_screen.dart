@@ -21,11 +21,13 @@ class LabelScreen extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return SelectableBillGrid(
       folder: folder,
-      title: Column(
+      // Spelled as the folder is now: editing the earliest bill's note
+      // can change it.
+      title: (groups) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(folder.label!),
+          Text(folder.labelFolderFrom(groups)?.name ?? folder.label!),
           Text(
             placeLabel(folder.month, folder.category),
             style: textTheme.bodySmall,

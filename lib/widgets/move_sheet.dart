@@ -58,10 +58,7 @@ class _MoveSheetState extends State<_MoveSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Move to month',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            Text('Move bills', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppSpacing.md),
             MonthGrid(
               selected: _month,
@@ -81,14 +78,22 @@ class _MoveSheetState extends State<_MoveSheet> {
                   child: const Text('Cancel'),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                FilledButton(
-                  onPressed: moved
-                      ? () => Navigator.pop<MoveTarget>(context, (
-                          month: _month,
-                          category: _category,
-                        ))
-                      : null,
-                  child: Text('Move to ${_month.label}'),
+                // Shrinks on a narrow screen instead of overflowing: the
+                // label can be as long as "Move to Dec 2026 · Client Receipt".
+                Flexible(
+                  child: FilledButton(
+                    onPressed: moved
+                        ? () => Navigator.pop<MoveTarget>(context, (
+                            month: _month,
+                            category: _category,
+                          ))
+                        : null,
+                    child: Text(
+                      'Move to ${placeLabel(_month, _category)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ),
               ],
             ),

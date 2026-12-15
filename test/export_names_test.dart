@@ -13,13 +13,14 @@ void main() {
     DateTime added, {
     String? note,
     BillFileType type = BillFileType.image,
+    BillCategory category = BillCategory.gst,
   }) {
     final id = 'bill${nextId++}';
     final extension = type == BillFileType.pdf ? 'pdf' : 'jpg';
     return Bill(
       id: id,
       month: month,
-      category: BillCategory.gst,
+      category: category,
       filePath: 'bills/${month.key}/$id.$extension',
       fileType: type,
       source: BillSource.gallery,
@@ -51,7 +52,7 @@ void main() {
       );
     });
 
-    test('bills without a note sit loose in the month folder', () {
+    test('bills without a note sit loose in the category folder', () {
       expect(
         pathsFor([
           bill(april, DateTime(2026, 4, 3)),
@@ -62,6 +63,27 @@ void main() {
           '2026-04_Apr/GST/2026-04-03_01.jpg',
           '2026-04_Apr/GST/Rent/2026-04-04_01.jpg',
           '2026-04_Apr/GST/2026-04-07_02.jpg',
+        ],
+      );
+    });
+
+    test('each category with bills gets its own folder and counters', () {
+      expect(
+        pathsFor([
+          bill(april, DateTime(2026, 4, 3), note: 'Rent'),
+          bill(
+            april,
+            DateTime(2026, 4, 4),
+            note: 'Rent',
+            category: BillCategory.kaccha,
+          ),
+          bill(april, DateTime(2026, 4, 5)),
+        ]),
+        // No bills are Client Receipts, so that folder never appears.
+        [
+          '2026-04_Apr/GST/Rent/2026-04-03_01.jpg',
+          '2026-04_Apr/Kaccha bill/Rent/2026-04-04_01.jpg',
+          '2026-04_Apr/GST/2026-04-05_01.jpg',
         ],
       );
     });

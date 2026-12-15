@@ -940,11 +940,14 @@ void main() {
 
       await tapAction(tester, 'Move');
       // The bill's own place starts selected, and moving there is off.
-      final moveButton = find.widgetWithText(FilledButton, 'Move to Dec 2026');
+      final moveButton = find.widgetWithText(
+        FilledButton,
+        'Move to Dec 2026 · GST',
+      );
       expect(tester.widget<FilledButton>(moveButton).onPressed, isNull);
       await tester.tap(find.text('Nov'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Move to Nov 2026'));
+      await tester.tap(find.text('Move to Nov 2026 · GST'));
       await waitForSnackBar(tester, 'Moved to Nov 2026 · GST');
 
       expect(viewerTitle(tester), '2 Dec');
@@ -981,7 +984,7 @@ void main() {
       await tapAction(tester, 'Move');
       await tester.tap(find.widgetWithText(ChoiceChip, 'Kaccha bill'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Move to Dec 2026'));
+      await tester.tap(find.text('Move to Dec 2026 · Kaccha bill'));
       await waitForSnackBar(tester, 'Moved to Dec 2026 · Kaccha bill');
 
       expect(viewerTitle(tester), '2 Dec');

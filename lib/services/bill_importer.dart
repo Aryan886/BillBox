@@ -43,8 +43,9 @@ class BillImporter {
   final DateTime Function() _now;
 
   /// Saves the file at [sourcePath] as a bill filed under [month] and
-  /// [category], with an optional [note]. Images are compressed to JPEG; PDFs are copied as they
-  /// are. Throws [UnsupportedBillFileException] for any other file.
+  /// [category], with an optional [note]. Images are compressed to JPEG;
+  /// PDFs are copied as they are. Throws [UnsupportedBillFileException] for
+  /// any other file.
   ///
   /// [mimeType] is the type the sending app gave a shared file; see
   /// [billFileTypeFor] for how it's used.

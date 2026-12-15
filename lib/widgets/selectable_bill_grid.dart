@@ -35,8 +35,9 @@ class SelectableBillGrid extends ConsumerStatefulWidget {
 
   final BillFolder folder;
 
-  /// The app bar title when not selecting.
-  final Widget title;
+  /// The app bar title when not selecting, built from the label groups of
+  /// the folder's category.
+  final Widget Function(LabelGroups groups) title;
 
   /// Slivers shown above the bills, built from the label groups of the
   /// folder's category.
@@ -166,7 +167,7 @@ class _SelectableBillGridState extends ConsumerState<SelectableBillGrid> {
       child: Scaffold(
         appBar: selecting
             ? _selectionAppBar(bills, selected)
-            : AppBar(title: widget.title),
+            : AppBar(title: widget.title(groups)),
         body: monthBills.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (error, _) =>
