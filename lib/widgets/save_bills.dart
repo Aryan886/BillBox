@@ -98,7 +98,7 @@ Future<void> _saveBills(
   final failed = errors.length;
   final saved = files.length - failed;
   final label = target.month.label;
-  final what = files.length == 1 ? 'the bill' : 'the bills';
+  final billsNoun = files.length == 1 ? 'the bill' : 'the bills';
   // A full phone is something the user can fix, so say so.
   final outOfSpace = errors.any(isOutOfSpace);
   final message = [
@@ -107,8 +107,8 @@ Future<void> _saveBills(
       failed: failed,
       allDone: 'Saved to $label',
       noneDone: outOfSpace
-          ? 'Not enough storage to add $what'
-          : "Couldn't add $what",
+          ? 'Not enough storage to add $billsNoun'
+          : "Couldn't add $billsNoun",
       someDone: 'saved to $label',
     ),
     if (outOfSpace && saved > 0) 'Phone storage is full',

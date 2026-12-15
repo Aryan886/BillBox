@@ -366,10 +366,7 @@ void main() {
 
     await openAddOption(tester, 'Files');
 
-    await pumpUntilFound(
-      tester,
-      find.text("Couldn't open your files. Try again."),
-    );
+    await pumpUntilFound(tester, find.text("Couldn't open Files. Try again."));
     expect(find.text('Save to Dec 2026'), findsNothing);
   });
 
@@ -932,6 +929,26 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('PDF'), findsOneWidget);
+    });
+
+    testWidgets('a PDF that renders no image shows a broken-file icon', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        bills: [storedBill(dec, type: BillFileType.pdf)],
+        renderPdf: (path) async => null,
+      );
+      await openCategory(tester);
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byType(BillThumbnail),
+          matching: find.byIcon(Icons.broken_image_outlined),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('cancelling the delete confirmation keeps the bill', (
