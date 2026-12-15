@@ -7,6 +7,7 @@ import '../models/bill_category.dart';
 import '../models/year_month.dart';
 import '../theme/app_theme.dart';
 import '../widgets/add_bill_button.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/folder_tile.dart';
 import 'category_screen.dart';
 
@@ -29,8 +30,9 @@ class MonthScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(month.label)),
       body: bills.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) =>
-            Center(child: Text('Could not load bills: $error')),
+        error: (_, _) => LoadErrorState(
+          onRetry: () => ref.invalidate(billsInMonthProvider(month)),
+        ),
         data: (bills) => GridView(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,

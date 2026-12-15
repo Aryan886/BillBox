@@ -7,6 +7,7 @@ import '../models/bill_category.dart';
 import '../models/year_month.dart';
 import '../screens/month_screen.dart';
 import '../utils/file_types.dart';
+import '../utils/storage_errors.dart';
 import 'batch_progress.dart';
 import 'save_to_month_sheet.dart';
 
@@ -97,15 +98,21 @@ Future<void> _saveBills(
   final failed = errors.length;
   final saved = files.length - failed;
   final label = target.month.label;
-  final message = batchMessage(
-    done: saved,
-    failed: failed,
-    allDone: 'Saved to $label',
-    noneDone: files.length == 1
-        ? "Couldn't add the bill"
-        : "Couldn't add the bills",
-    someDone: 'saved to $label',
-  );
+  final what = files.length == 1 ? 'the bill' : 'the bills';
+  // A full phone is something the user can fix, so say so.
+  final outOfSpace = errors.any(isOutOfSpace);
+  final message = [
+    batchMessage(
+      done: saved,
+      failed: failed,
+      allDone: 'Saved to $label',
+      noneDone: outOfSpace
+          ? 'Not enough storage to add $what'
+          : "Couldn't add $what",
+      someDone: 'saved to $label',
+    ),
+    if (outOfSpace && saved > 0) 'Phone storage is full',
+  ].join('. ');
   // "View" opens the month the bills went to, unless the user is already
   // there: on that month, or in that category of it.
   final alreadyThere =

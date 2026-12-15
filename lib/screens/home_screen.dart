@@ -5,6 +5,7 @@ import '../data/providers.dart';
 import '../theme/app_theme.dart';
 import '../utils/fy_utils.dart';
 import '../widgets/add_bill_button.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/folder_tile.dart';
 import '../widgets/fy_header.dart';
 import 'export_screen.dart';
@@ -34,10 +35,14 @@ class HomeScreen extends ConsumerWidget {
       ),
       body: months.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) =>
-            Center(child: Text('Could not load bills: $error')),
+        error: (_, _) =>
+            LoadErrorState(onRetry: () => ref.invalidate(monthsProvider)),
         data: (months) => months.isEmpty
-            ? const _EmptyState()
+            ? const EmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: 'No bills yet',
+                message: 'Tap Add bill to start.',
+              )
             : CustomScrollView(
                 slivers: [
                   for (final section in groupByFy(months)) ...[
@@ -70,47 +75,6 @@ class HomeScreen extends ConsumerWidget {
               ),
       ),
       floatingActionButton: const AddBillButton(),
-    );
-  }
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.s2xl),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpacing.s5xl),
-          decoration: BoxDecoration(
-            color: AppColors.canvasSoft,
-            border: Border.all(color: AppColors.hairline),
-            borderRadius: BorderRadius.circular(AppRadius.card),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.receipt_long_outlined,
-                size: 40,
-                color: AppColors.mute,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Text('No bills yet', style: textTheme.titleLarge),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Tap Add bill to start.',
-                textAlign: TextAlign.center,
-                style: textTheme.bodyLarge?.copyWith(color: AppColors.body),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -212,4 +212,10 @@ void main() {
       '2026-04_Apr/GST/2026-04-09_01.jpg',
     ]);
   });
+
+  testWidgets('with no bills, says there is nothing to export', (tester) async {
+    await pumpExportScreen(tester, bills: []);
+    await pumpUntilFound(tester, find.text('Nothing to export'));
+    expect(find.byType(CheckboxListTile), findsNothing);
+  });
 }

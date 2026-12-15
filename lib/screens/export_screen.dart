@@ -6,6 +6,7 @@ import '../models/year_month.dart';
 import '../theme/app_theme.dart';
 import '../utils/bill_count.dart';
 import '../utils/fy_utils.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/export_bills.dart';
 import '../widgets/fy_header.dart';
 
@@ -65,30 +66,38 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       ),
       body: months.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) =>
-            Center(child: Text('Could not load bills: $error')),
-        data: (months) => ListView(
-          children: [
-            for (final section in groupByFy(months)) ...[
-              FyHeader(
-                fy: section.fy,
-                trailing: TextButton(
-                  onPressed: _tick(
-                    section.months.map((summary) => summary.month),
-                  ),
-                  child: Text('Select ${fyLabel(section.fy)}'),
-                ),
+        error: (_, _) =>
+            LoadErrorState(onRetry: () => ref.invalidate(monthsProvider)),
+        // Home hides Export when there are no bills, so this shows only if
+        // they were all deleted some other way.
+        data: (months) => months.isEmpty
+            ? const EmptyState(
+                icon: Icons.ios_share_outlined,
+                title: 'Nothing to export',
+                message: 'Add some bills first, then export them here.',
+              )
+            : ListView(
+                children: [
+                  for (final section in groupByFy(months)) ...[
+                    FyHeader(
+                      fy: section.fy,
+                      trailing: TextButton(
+                        onPressed: _tick(
+                          section.months.map((summary) => summary.month),
+                        ),
+                        child: Text('Select ${fyLabel(section.fy)}'),
+                      ),
+                    ),
+                    for (final summary in section.months)
+                      CheckboxListTile(
+                        value: _selected.contains(summary.month),
+                        onChanged: (_) => _toggle(summary.month),
+                        title: Text(summary.month.label),
+                        subtitle: Text(billCountLabel(summary.billCount)),
+                      ),
+                  ],
+                ],
               ),
-              for (final summary in section.months)
-                CheckboxListTile(
-                  value: _selected.contains(summary.month),
-                  onChanged: (_) => _toggle(summary.month),
-                  title: Text(summary.month.label),
-                  subtitle: Text(billCountLabel(summary.billCount)),
-                ),
-            ],
-          ],
-        ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(

@@ -94,7 +94,8 @@ class AddBillButton extends ConsumerWidget {
     );
   }
 
-  /// Picks files with [pick], then hands them to [saveBills].
+  /// Picks files with [pick], then hands them to [saveBills]. If the
+  /// picker for [source] fails to open, says so.
   Future<void> _addBills(
     BuildContext context,
     FilesPicker pick,
@@ -112,6 +113,16 @@ class AddBillButton extends ConsumerWidget {
             'Camera access is off. Allow it in Settings to take photos.',
           ),
         ),
+      );
+      return;
+    } catch (_) {
+      final picker = switch (source) {
+        BillSource.camera => 'the camera',
+        BillSource.gallery => 'the gallery',
+        BillSource.file || BillSource.share => 'your files',
+      };
+      messenger.showSnackBar(
+        SnackBar(content: Text("Couldn't open $picker. Try again.")),
       );
       return;
     }

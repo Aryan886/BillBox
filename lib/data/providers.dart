@@ -92,6 +92,12 @@ final pdfThumbnailProvider = FutureProvider.autoDispose
       return ref.watch(renderPdfThumbnailProvider)(path);
     });
 
+/// The app's retry policy for failed providers: never retry on its own.
+/// Every provider reads the phone's own storage (database, files, PDFs),
+/// where a failure won't fix itself a moment later; Riverpod's default
+/// retries would only keep a spinner up. Screens offer Try again instead.
+Duration? noAutoRetry(int retryCount, Object error) => null;
+
 /// Month folders for the home screen. Screens call
 /// `ref.invalidate(monthsProvider)` after changing bills so it reloads.
 final monthsProvider = FutureProvider<List<MonthSummary>>((ref) {

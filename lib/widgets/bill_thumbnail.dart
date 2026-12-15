@@ -31,16 +31,21 @@ class BillThumbnail extends ConsumerWidget {
         BillFileType.pdf => Stack(
           fit: StackFit.expand,
           children: [
-            // The document icon shows while page 1 renders, or if it can't.
-            switch (ref.watch(pdfThumbnailProvider(file.path)).value) {
-              final firstPage? => Image.memory(
+            // The document icon shows while page 1 renders. A PDF that
+            // can't be opened (its file is missing or damaged) gets the
+            // same broken icon as such a photo.
+            switch (ref.watch(pdfThumbnailProvider(file.path))) {
+              AsyncData(value: final firstPage?) => Image.memory(
                 firstPage,
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter, // keep the page's header
                 errorBuilder: (_, _, _) =>
-                    const ThumbnailPlaceholder(Icons.picture_as_pdf_outlined),
+                    const ThumbnailPlaceholder(Icons.broken_image_outlined),
               ),
-              null => const ThumbnailPlaceholder(Icons.picture_as_pdf_outlined),
+              AsyncError() => const ThumbnailPlaceholder(
+                Icons.broken_image_outlined,
+              ),
+              _ => const ThumbnailPlaceholder(Icons.picture_as_pdf_outlined),
             },
             const Positioned(
               top: AppSpacing.xs,
