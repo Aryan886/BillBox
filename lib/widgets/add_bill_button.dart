@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
 import '../models/bill.dart';
+import '../models/bill_category.dart';
 import '../models/year_month.dart';
 import '../services/pickers.dart';
 import '../theme/app_theme.dart';
@@ -11,13 +12,15 @@ import 'save_bills.dart';
 /// The "Add bill" button: opens the Camera / Gallery / Files sheet, asks
 /// which month to save to, then saves the picked files.
 ///
-/// [month] is the month screen this button sits on, or null on the home
-/// screen. The Save to month sheet starts on it (else on the current month),
-/// and saving to it needs no "View" action.
+/// [month] is the month this button's screen is in, or null on the home
+/// screen; [category] is the category, on a category or label screen. The
+/// Save to month sheet starts on them, and saving there needs no "View"
+/// action.
 class AddBillButton extends ConsumerWidget {
-  const AddBillButton({super.key, this.month});
+  const AddBillButton({super.key, this.month, this.category});
 
   final YearMonth? month;
+  final BillCategory? category;
 
   /// Space to leave under a screen's scrolling content so this button
   /// never covers the last item.
@@ -118,6 +121,7 @@ class AddBillButton extends ConsumerWidget {
       files: [for (final path in paths) (path: path, mimeType: null)],
       source: source,
       openMonth: month,
+      openCategory: category,
     );
   }
 }

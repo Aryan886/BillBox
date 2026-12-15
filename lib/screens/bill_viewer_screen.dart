@@ -6,33 +6,36 @@ import 'package:pdfx/pdfx.dart';
 
 import '../data/providers.dart';
 import '../models/bill.dart';
+import '../models/bill_category.dart';
 import '../models/year_month.dart';
 import '../theme/app_theme.dart';
 import '../utils/bill_paths.dart';
+import '../utils/label_folders.dart';
 import '../widgets/bill_dialogs.dart';
-import '../widgets/move_to_month_sheet.dart';
+import '../widgets/move_sheet.dart';
+import 'category_screen.dart';
 
-/// Full-screen view of one month's bills. Swipe sideways to go through
-/// them in the month screen's order; photos pinch-zoom, PDFs scroll their
-/// pages up and down. The bar at the bottom moves, renames (edits the note
-/// of) or deletes the bill on screen.
+/// Full-screen view of the bills of one [folder] (the one it was opened
+/// from). Swipe sideways to go through them in the grid's order; photos
+/// pinch-zoom, PDFs scroll their pages up and down. The bar at the bottom
+/// moves, renames (edits the note of) or deletes the bill on screen.
 class BillViewerScreen extends ConsumerStatefulWidget {
   const BillViewerScreen({
     super.key,
-    required this.month,
+    required this.folder,
     required this.initialIndex,
   });
 
-  final YearMonth month;
+  final BillFolder folder;
 
-  /// Position in the month's bill list of the bill to open on.
+  /// Position in the folder's bill list of the bill to open on.
   final int initialIndex;
 
-  /// The route that opens the viewer on bill [initialIndex] of [month].
-  static Route<void> route(YearMonth month, int initialIndex) =>
+  /// The route that opens the viewer on bill [initialIndex] of [folder].
+  static Route<void> route(BillFolder folder, int initialIndex) =>
       MaterialPageRoute(
         builder: (_) =>
-            BillViewerScreen(month: month, initialIndex: initialIndex),
+            BillViewerScreen(folder: folder, initialIndex: initialIndex),
       );
 
   @override
@@ -57,13 +60,19 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
   }
 
   Future<void> _move(Bill bill) async {
-    final month = await showMoveToMonthSheet(context, currentMonth: bill.month);
-    if (month == null) return;
+    final target = await showMoveSheet(
+      context,
+      currentMonth: bill.month,
+      currentCategory: bill.category,
+    );
+    if (target == null) return;
     await _run(
-      () => ref.read(billStorageProvider).move(bill, month),
-      done: 'Moved to ${month.label}',
+      () => ref
+          .read(billStorageProvider)
+          .move(bill, target.month, target.category),
+      done: 'Moved to ${placeLabel(target.month, target.category)}',
       failed: "Couldn't move the bill",
-      otherMonth: month,
+      otherMonth: target.month,
     );
   }
 
@@ -90,9 +99,10 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
   /// reports [done] or [failed] in a snackbar. [otherMonth] is a second
   /// month the action changed (where a bill was moved to).
   ///
-  /// A bill that left this month drops out of the pager and the next one
-  /// shows. If none are left, the viewer and the month screen close and
-  /// the snackbar shows on Home.
+  /// A bill that left the folder (moved, deleted, or renamed into another
+  /// label) drops out of the pager and the next one shows. If none are
+  /// left, the viewer closes back to the category screen, or to Home if the
+  /// whole month is empty (see [CategoryScreen.leaveIfEmptied]).
   Future<void> _run(
     Future<void> Function() action, {
     required String done,
@@ -111,12 +121,16 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
     ref.invalidate(monthsProvider);
     if (otherMonth != null) ref.invalidate(billsInMonthProvider(otherMonth));
     try {
-      final remaining = await ref.refresh(
-        billsInMonthProvider(widget.month).future,
+      final monthBills = await ref.refresh(
+        billsInMonthProvider(widget.folder.month).future,
       );
-      if (remaining.isEmpty) {
-        navigator.popUntil((route) => route.isFirst);
-      } else if (_index >= remaining.length) {
+      final remaining = widget.folder.billsIn(monthBills);
+      CategoryScreen.leaveIfEmptied(
+        navigator,
+        monthEmpty: monthBills.isEmpty,
+        folderEmpty: remaining.isEmpty,
+      );
+      if (remaining.isNotEmpty && _index >= remaining.length) {
         // Deleting or moving the last bill leaves the pager past the end.
         _pages.jumpToPage(remaining.length - 1);
         _index = remaining.length - 1;
@@ -137,8 +151,10 @@ class _BillViewerScreenState extends ConsumerState<BillViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // The month screen already loaded this list, so it's normally ready.
-    final bills = ref.watch(billsInMonthProvider(widget.month)).value ?? [];
+    // The grid already loaded this list, so it's normally ready.
+    final bills = widget.folder.billsIn(
+      ref.watch(billsInMonthProvider(widget.folder.month)).value ?? const [],
+    );
     final current = bills.isEmpty
         ? null
         : bills[_index.clamp(0, bills.length - 1)];

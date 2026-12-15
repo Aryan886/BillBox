@@ -1,4 +1,5 @@
 import 'package:billbox/models/bill.dart';
+import 'package:billbox/models/bill_category.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:billbox/utils/export_names.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ void main() {
     return Bill(
       id: id,
       month: month,
+      category: BillCategory.gst,
       filePath: 'bills/${month.key}/$id.$extension',
       fileType: type,
       source: BillSource.gallery,
@@ -42,9 +44,9 @@ void main() {
           bill(april, DateTime(2026, 4, 12), note: 'Electricity'),
         ]),
         [
-          '2026-04_Apr/Electricity/2026-04-03_01.jpg',
-          '2026-04_Apr/Food/2026-04-05_01.jpg',
-          '2026-04_Apr/Electricity/2026-04-12_02.jpg',
+          '2026-04_Apr/GST/Electricity/2026-04-03_01.jpg',
+          '2026-04_Apr/GST/Food/2026-04-05_01.jpg',
+          '2026-04_Apr/GST/Electricity/2026-04-12_02.jpg',
         ],
       );
     });
@@ -57,9 +59,9 @@ void main() {
           bill(april, DateTime(2026, 4, 7)),
         ]),
         [
-          '2026-04_Apr/2026-04-03_01.jpg',
-          '2026-04_Apr/Rent/2026-04-04_01.jpg',
-          '2026-04_Apr/2026-04-07_02.jpg',
+          '2026-04_Apr/GST/2026-04-03_01.jpg',
+          '2026-04_Apr/GST/Rent/2026-04-04_01.jpg',
+          '2026-04_Apr/GST/2026-04-07_02.jpg',
         ],
       );
     });
@@ -67,7 +69,7 @@ void main() {
     test('PDFs keep their .pdf extension', () {
       expect(
         pathsFor([bill(april, DateTime(2026, 4, 3), type: BillFileType.pdf)]),
-        ['2026-04_Apr/2026-04-03_01.pdf'],
+        ['2026-04_Apr/GST/2026-04-03_01.pdf'],
       );
     });
 
@@ -78,8 +80,8 @@ void main() {
           bill(may, DateTime(2026, 5, 3), note: 'Rent'),
         ]),
         [
-          '2026-04_Apr/Rent/2026-04-03_01.jpg',
-          '2026-05_May/Rent/2026-05-03_01.jpg',
+          '2026-04_Apr/GST/Rent/2026-04-03_01.jpg',
+          '2026-05_May/GST/Rent/2026-05-03_01.jpg',
         ],
       );
     });
@@ -93,9 +95,9 @@ void main() {
           bill(april, DateTime(2026, 4, 5), note: 'mobile bill'),
         ]),
         [
-          '2026-04_Apr/Mobile bill/2026-04-03_01.jpg',
-          '2026-04_Apr/Mobile bill/2026-04-04_02.jpg',
-          '2026-04_Apr/Mobile bill/2026-04-05_03.jpg',
+          '2026-04_Apr/GST/Mobile bill/2026-04-03_01.jpg',
+          '2026-04_Apr/GST/Mobile bill/2026-04-04_02.jpg',
+          '2026-04_Apr/GST/Mobile bill/2026-04-05_03.jpg',
         ],
       );
     });
@@ -104,14 +106,14 @@ void main() {
         'month', () {
       // Filed under April, added in December.
       expect(pathsFor([bill(april, DateTime(2026, 12, 14))]), [
-        '2026-04_Apr/2026-12-14_01.jpg',
+        '2026-04_Apr/GST/2026-12-14_01.jpg',
       ]);
     });
 
     test('characters file systems refuse become _', () {
       expect(
         pathsFor([bill(april, DateTime(2026, 4, 3), note: 'Gas/Water: Q1?')]),
-        ['2026-04_Apr/Gas_Water_ Q1_/2026-04-03_01.jpg'],
+        ['2026-04_Apr/GST/Gas_Water_ Q1_/2026-04-03_01.jpg'],
       );
     });
 
@@ -121,14 +123,17 @@ void main() {
           bill(april, DateTime(2026, 4, 3), note: '..'),
           bill(april, DateTime(2026, 4, 4), note: '   '),
         ]),
-        ['2026-04_Apr/2026-04-03_01.jpg', '2026-04_Apr/2026-04-04_02.jpg'],
+        [
+          '2026-04_Apr/GST/2026-04-03_01.jpg',
+          '2026-04_Apr/GST/2026-04-04_02.jpg',
+        ],
       );
     });
 
     test('long notes are cut to 50 characters', () {
       final note = 'A' * 80;
       expect(pathsFor([bill(april, DateTime(2026, 4, 3), note: note)]), [
-        '2026-04_Apr/${'A' * 50}/2026-04-03_01.jpg',
+        '2026-04_Apr/GST/${'A' * 50}/2026-04-03_01.jpg',
       ]);
     });
   });

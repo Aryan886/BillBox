@@ -1,6 +1,7 @@
 import 'package:billbox/data/bill_repository.dart';
 import 'package:billbox/data/database.dart';
 import 'package:billbox/models/bill.dart';
+import 'package:billbox/models/bill_category.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -11,6 +12,7 @@ const apr2026 = YearMonth(2026, 4);
 Bill makeBill({
   String id = 'bill-1',
   YearMonth month = apr2026,
+  BillCategory category = BillCategory.gst,
   String? filePath,
   BillFileType fileType = BillFileType.image,
   BillSource source = BillSource.gallery,
@@ -21,6 +23,7 @@ Bill makeBill({
   return Bill(
     id: id,
     month: month,
+    category: category,
     filePath: filePath ?? 'bills/${month.key}/$id.jpg',
     fileType: fileType,
     source: source,
@@ -49,6 +52,7 @@ void main() {
     () async {
       final bill = makeBill(
         id: 'abc',
+        category: BillCategory.clientReceipt,
         filePath: 'bills/2026-04/abc.pdf',
         fileType: BillFileType.pdf,
         source: BillSource.share,
@@ -64,6 +68,7 @@ void main() {
       final saved = bills.single;
       expect(saved.id, 'abc');
       expect(saved.month, apr2026);
+      expect(saved.category, BillCategory.clientReceipt);
       expect(saved.filePath, 'bills/2026-04/abc.pdf');
       expect(saved.fileType, BillFileType.pdf);
       expect(saved.source, BillSource.share);
@@ -118,23 +123,34 @@ void main() {
     );
   });
 
-  test(
-    'a moved bill is listed under its new month with its new file path',
-    () async {
-      const may2026 = YearMonth(2026, 5);
-      await repo.add(makeBill(id: 'x', filePath: 'bills/2026-04/x.jpg'));
+  test('a moved bill is listed under its new month and category with its new '
+      'file path', () async {
+    const may2026 = YearMonth(2026, 5);
+    await repo.add(makeBill(id: 'x', filePath: 'bills/2026-04/x.jpg'));
 
-      await repo.moveTo('x', may2026, newFilePath: 'bills/2026-05/x.jpg');
+    await repo.moveTo(
+      'x',
+      may2026,
+      BillCategory.kaccha,
+      filePath: 'bills/2026-05/x.jpg',
+    );
 
-      expect(await repo.billsIn(apr2026), isEmpty);
-      final moved = (await repo.billsIn(may2026)).single;
-      expect((moved.id, moved.filePath), ('x', 'bills/2026-05/x.jpg'));
-    },
-  );
+    expect(await repo.billsIn(apr2026), isEmpty);
+    final moved = (await repo.billsIn(may2026)).single;
+    expect(
+      (moved.id, moved.category, moved.filePath),
+      ('x', BillCategory.kaccha, 'bills/2026-05/x.jpg'),
+    );
+  });
 
   test('moving a bill that does not exist throws, so the caller can undo the file move', () async {
     expect(
-      repo.moveTo('missing', apr2026, newFilePath: 'bills/2026-04/missing.jpg'),
+      repo.moveTo(
+        'missing',
+        apr2026,
+        BillCategory.gst,
+        filePath: 'bills/2026-04/missing.jpg',
+      ),
       throwsA(isA<BillNotFoundException>()),
     );
   });

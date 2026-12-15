@@ -7,12 +7,14 @@ import 'package:billbox/data/database.dart';
 import 'package:billbox/data/providers.dart';
 import 'package:billbox/main.dart';
 import 'package:billbox/models/bill.dart';
+import 'package:billbox/models/bill_category.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:billbox/screens/bill_viewer_screen.dart';
 import 'package:billbox/services/bill_importer.dart';
 import 'package:billbox/services/pdf_thumbnail.dart';
 import 'package:billbox/services/pickers.dart';
 import 'package:billbox/widgets/bill_thumbnail.dart';
+import 'package:billbox/widgets/folder_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_sharing_intent/model/sharing_file.dart';
@@ -46,7 +48,10 @@ void main() {
     FilesPicker? files,
     PdfThumbnailRenderer? renderPdf,
     List<Bill> bills = const [],
+    double screenHeight = 1200,
   }) async {
+    // Tall enough for the whole Save to month sheet.
+    useTallScreen(tester, height: screenHeight);
     await tester.runAsync(() async {
       db = await openBillDatabase(databaseFactoryFfi, inMemoryDatabasePath);
       repo = BillRepository(db);
@@ -128,9 +133,16 @@ void main() {
     await tester.tap(find.text(option));
   }
 
-  /// Waits for the Save to month sheet and lets it finish sliding in.
-  Future<void> waitForSheet(WidgetTester tester) async {
-    await pumpUntilFound(tester, find.text('Save to Dec 2026'));
+  /// Waits for the Save to month sheet on [month], lets it finish sliding
+  /// in, and picks [category] (the sheet starts with none).
+  Future<void> waitForSheet(
+    WidgetTester tester, {
+    String month = 'Dec 2026',
+    String category = 'GST',
+  }) async {
+    await pumpUntilFound(tester, find.text('Save to $month'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, category));
     await tester.pumpAndSettle();
   }
 
@@ -163,6 +175,7 @@ void main() {
     YearMonth month, {
     int addedAt = 0,
     BillFileType type = BillFileType.image,
+    BillCategory category = BillCategory.gst,
     String? note,
   }) {
     final id = '${month.key}-$addedAt';
@@ -170,6 +183,7 @@ void main() {
     return Bill(
       id: id,
       month: month,
+      category: category,
       filePath: 'bills/${month.key}/$id.$extension',
       fileType: type,
       source: BillSource.gallery,
@@ -189,18 +203,12 @@ void main() {
     });
   }
 
-  /// A tall screen, so every home section is laid out at once.
-  void useTallScreen(WidgetTester tester) {
-    tester.view.physicalSize = const Size(800, 3000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-  }
-
   testWidgets('months are grouped into FY sections, newest first, two '
       'month tiles per row', (tester) async {
-    useTallScreen(tester);
     await pumpApp(
       tester,
+      // Every home section laid out at once.
+      screenHeight: 3000,
       bills: [
         storedBill(const YearMonth(2026, 3)),
         storedBill(const YearMonth(2026, 4)),
@@ -307,7 +315,7 @@ void main() {
     await pumpUntilFound(tester, find.text('No bills yet'));
 
     await openAddOption(tester, 'Camera');
-    await waitForSheet(tester);
+    await waitForSheet(tester, category: 'Client Receipt');
     await tester.tap(find.text('Nov'));
     await tester.enterText(find.byType(TextField), 'Electricity');
     await tester.pumpAndSettle();
@@ -318,6 +326,7 @@ void main() {
       () => repo.billsIn(const YearMonth(2026, 11)),
     );
     expect(bills!.single.source, BillSource.camera);
+    expect(bills.single.category, BillCategory.clientReceipt);
     expect(bills.single.note, 'Electricity');
   });
 
@@ -484,46 +493,148 @@ void main() {
   Future<List<Bill>> billsIn(WidgetTester tester, YearMonth month) async =>
       (await tester.runAsync(() => repo.billsIn(month)))!;
 
-  /// Waits for [message] in a snackbar.
+  /// Waits for [message] in a snackbar. While screens close, it briefly
+  /// shows on each of them, so the count is checked once they have gone.
   Future<void> waitForSnackBar(WidgetTester tester, String message) async {
-    await pumpUntilFound(
-      tester,
-      find.descendant(of: find.byType(SnackBar), matching: find.text(message)),
+    final snackBar = find.descendant(
+      of: find.byType(SnackBar),
+      matching: find.text(message),
     );
+    await pumpUntil(tester, () => snackBar.evaluate().isNotEmpty);
     await tester.pumpAndSettle();
+    expect(snackBar, findsOneWidget);
   }
 
-  group('month screen', () {
-    /// Waits for the month screen titled [title] to open and load its bills.
-    Future<void> openedMonthScreen(WidgetTester tester, String title) async {
-      await pumpUntilFound(
-        tester,
-        find.descendant(of: find.byType(AppBar), matching: find.text(title)),
-      );
-      await pumpUntil(
-        tester,
-        () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
-      );
-      await tester.pumpAndSettle(); // finish the page transition
-    }
+  Finder appBarText(String text) =>
+      find.descendant(of: find.byType(AppBar), matching: find.text(text));
 
-    const dec = YearMonth(2026, 12);
+  /// The epoch ms of [day] December 2026, 10:00. A bill without a note
+  /// added then is labelled "<day> Dec".
+  int decDay(int day) => DateTime(2026, 12, day, 10).millisecondsSinceEpoch;
+
+  /// Waits for the screen titled [title] to open and load its bills.
+  Future<void> openedScreen(WidgetTester tester, String title) async {
+    await pumpUntilFound(tester, appBarText(title));
+    await pumpUntil(
+      tester,
+      () => find.byType(CircularProgressIndicator).evaluate().isEmpty,
+    );
+    await tester.pumpAndSettle(); // finish the page transition
+    await letFileReadsFinish(tester);
+  }
+
+  /// From Home, opens [month] and then its [category].
+  Future<void> openCategory(
+    WidgetTester tester, {
+    String month = 'Dec 2026',
+    String category = 'GST',
+  }) async {
+    await pumpUntilFound(tester, find.text(month));
+    await tester.tap(find.text(month));
+    await openedScreen(tester, month);
+    await tester.tap(find.text(category));
+    await openedScreen(tester, '$month · $category');
+  }
+
+  /// On a category screen, opens the label folder [label].
+  Future<void> openLabel(WidgetTester tester, String label) async {
+    await tester.tap(find.widgetWithText(FolderTile, label));
+    await openedScreen(tester, label);
+  }
+
+  /// The FolderTile titled [title] reads [count] ("2 bills").
+  void expectTile(String title, String count) {
+    expect(
+      find.descendant(
+        of: find.widgetWithText(FolderTile, title),
+        matching: find.text(count),
+      ),
+      findsOneWidget,
+    );
+  }
+
+  group('month and category screens', () {
     const nov = YearMonth(2026, 11);
+    const dec = YearMonth(2026, 12);
 
-    testWidgets("tapping a month tile shows that month's bills, three per "
-        'row', (tester) async {
+    testWidgets('a month shows its three categories in a fixed order with '
+        'their counts, empty ones included', (tester) async {
       await pumpApp(
         tester,
         bills: [
-          for (var i = 0; i < 4; i++) storedBill(dec, addedAt: i),
-          storedBill(nov),
+          storedBill(dec, addedAt: 1, category: BillCategory.clientReceipt),
+          storedBill(dec, addedAt: 2),
+          storedBill(dec, addedAt: 3),
         ],
       );
-      await pumpUntilFound(tester, find.text('4 bills'));
+      await pumpUntilFound(tester, find.text('3 bills'));
 
       await tester.tap(find.text('Dec 2026'));
-      await openedMonthScreen(tester, 'Dec 2026');
+      await openedScreen(tester, 'Dec 2026');
 
+      expect(inReadingOrder(tester, ['Client Receipt', 'Kaccha bill', 'GST']), [
+        'GST',
+        'Kaccha bill',
+        'Client Receipt',
+      ]);
+      expectTile('GST', '2 bills');
+      expectTile('Kaccha bill', '0 bills');
+      expectTile('Client Receipt', '1 bill');
+      // The empty category has a placeholder instead of a thumbnail.
+      expect(find.byType(BillThumbnail), findsNWidgets(2));
+      expect(find.byIcon(Icons.folder_outlined), findsOneWidget);
+    });
+
+    testWidgets('a category shows a folder per label, merged ignoring case '
+        'and spacing, then its unlabelled bills by date', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: decDay(1), note: 'Electricity'),
+          storedBill(dec, addedAt: decDay(2), note: ' electricity  '),
+          storedBill(dec, addedAt: decDay(3), note: 'Rent'),
+          storedBill(dec, addedAt: decDay(12)),
+          // Another category's bills stay out.
+          storedBill(
+            dec,
+            addedAt: decDay(4),
+            note: 'Petrol',
+            category: BillCategory.kaccha,
+          ),
+        ],
+      );
+      await openCategory(tester);
+
+      expectTile('Electricity', '2 bills');
+      expectTile('Rent', '1 bill');
+      expect(find.text('Petrol'), findsNothing);
+      // The loose bill sits below the folders, labelled with its date.
+      expect(inReadingOrder(tester, ['12 Dec', 'Rent']), ['Rent', '12 Dec']);
+    });
+
+    testWidgets('an empty category says so', (tester) async {
+      await pumpApp(tester, bills: [storedBill(dec)]);
+      await openCategory(tester, category: 'Kaccha bill');
+
+      expect(
+        find.text('No bills here yet. Tap Add bill to add some.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a label folder shows its bills, three per row, titled with '
+        'where it is', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          for (var i = 1; i <= 4; i++)
+            storedBill(dec, addedAt: decDay(i), note: 'Rent'),
+        ],
+      );
+      await openCategory(tester);
+      await openLabel(tester, 'Rent');
+
+      expect(appBarText('Dec 2026 · GST'), findsOneWidget);
       final tops = [
         for (final element in find.byType(BillThumbnail).evaluate())
           tester.getTopLeft(find.byWidget(element.widget)).dy,
@@ -543,10 +654,7 @@ void main() {
         bills: [storedBill(dec, type: BillFileType.pdf)],
         renderPdf: (path) async => firstPage,
       );
-      await pumpUntilFound(tester, find.text('1 bill'));
-
-      await tester.tap(find.text('Dec 2026'));
-      await openedMonthScreen(tester, 'Dec 2026');
+      await openCategory(tester);
 
       final image = tester.widget<Image>(
         find.descendant(
@@ -558,23 +666,47 @@ void main() {
       expect(find.text('PDF'), findsOneWidget);
     });
 
-    testWidgets('"+" on a month screen saves into that month, and its grid '
-        'shows the new bill', (tester) async {
+    testWidgets('"+" on a month screen saves into that month, and its '
+        'category count updates', (tester) async {
       await pumpApp(tester, bills: [storedBill(nov)]);
       await pumpUntilFound(tester, find.text('1 bill'));
       await tester.tap(find.text('Nov 2026'));
-      await openedMonthScreen(tester, 'Nov 2026');
+      await openedScreen(tester, 'Nov 2026');
+
+      await openAddOption(tester, 'Gallery');
+      await waitForSheet(tester, month: 'Nov 2026');
+      await tester.tap(find.text('Save to Nov 2026'));
+
+      await pumpUntilFound(tester, find.text('2 bills'));
+      expectTile('GST', '2 bills');
+      // Already on that month: no View.
+      await pumpUntilFound(tester, find.text('Saved to Nov 2026'));
+      expect(find.text('View'), findsNothing);
+    });
+
+    testWidgets('"+" in a label folder starts on its month and category, '
+        'with an empty note', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [storedBill(nov, note: 'Rent', category: BillCategory.kaccha)],
+      );
+      await openCategory(tester, month: 'Nov 2026', category: 'Kaccha bill');
+      await openLabel(tester, 'Rent');
 
       await openAddOption(tester, 'Gallery');
       await pumpUntilFound(tester, find.text('Save to Nov 2026'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save to Nov 2026'));
-
-      await pumpUntil(
-        tester,
-        () => find.byType(BillThumbnail).evaluate().length == 2,
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
       );
-      expect(find.byType(BillThumbnail), findsNWidgets(2));
+      await tester.tap(find.text('Save to Nov 2026'));
+      await pumpUntilFound(tester, find.text('Saved to Nov 2026'));
+
+      final bills = await billsIn(tester, nov);
+      expect(bills, hasLength(2));
+      expect(bills.last.category, BillCategory.kaccha);
+      expect(bills.last.note, isNull);
     });
 
     testWidgets("the snackbar's View opens the month the bills were saved to", (
@@ -587,58 +719,23 @@ void main() {
       await pumpUntilFound(tester, find.text('Saved to Dec 2026'));
       await tester.pumpAndSettle(); // the saving dialog finishes fading out
       await tester.tap(find.text('View'));
-      await openedMonthScreen(tester, 'Dec 2026');
+      await openedScreen(tester, 'Dec 2026');
 
-      expect(find.byType(BillThumbnail), findsOneWidget);
-    });
-
-    testWidgets('saving to the month already open has no View action', (
-      tester,
-    ) async {
-      await pumpApp(tester, bills: [storedBill(nov)]);
-      await pumpUntilFound(tester, find.text('1 bill'));
-      await tester.tap(find.text('Nov 2026'));
-      await openedMonthScreen(tester, 'Nov 2026');
-
-      await openAddOption(tester, 'Gallery');
-      await pumpUntilFound(tester, find.text('Save to Nov 2026'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Save to Nov 2026'));
-
-      await pumpUntilFound(tester, find.text('Saved to Nov 2026'));
-      expect(find.text('View'), findsNothing);
-    });
-
-    testWidgets('each bill is labelled with its note, or the day it was '
-        'added if it has none', (tester) async {
-      final dec12 = DateTime(2026, 12, 12, 10).millisecondsSinceEpoch;
-      await pumpApp(
-        tester,
-        bills: [
-          storedBill(dec, addedAt: dec12, note: 'Electricity'),
-          storedBill(dec, addedAt: dec12 + 1),
-        ],
-      );
-      await pumpUntilFound(tester, find.text('2 bills'));
-
-      await tester.tap(find.text('Dec 2026'));
-      await openedMonthScreen(tester, 'Dec 2026');
-
-      expect(find.text('Electricity'), findsOneWidget);
-      expect(find.text('12 Dec'), findsOneWidget);
+      expectTile('GST', '1 bill');
     });
   });
 
   group('viewer', () {
     const dec = YearMonth(2026, 12);
 
-    /// Opens Dec 2026 and taps the bill labelled [label].
+    /// On a bill grid, opens the bill labelled [label].
     Future<void> openBill(WidgetTester tester, String label) async {
-      await pumpUntilFound(tester, find.text('Dec 2026'));
-      await tester.tap(find.text('Dec 2026'));
-      await pumpUntilFound(tester, find.text(label));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(label));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.text(label),
+        ),
+      );
       await tester.pumpAndSettle();
       await letFileReadsFinish(tester);
     }
@@ -649,49 +746,6 @@ void main() {
           find.descendant(of: find.byType(AppBar), matching: find.byType(Text)),
         )
         .data!;
-
-    testWidgets("tapping a bill opens it full screen, titled with its note", (
-      tester,
-    ) async {
-      await pumpApp(
-        tester,
-        bills: [
-          storedBill(dec, addedAt: 1, note: 'Electricity'),
-          storedBill(dec, addedAt: 2, note: 'Rent'),
-        ],
-      );
-      await openBill(tester, 'Rent');
-
-      expect(find.byType(BillViewerScreen), findsOneWidget);
-      expect(find.byType(InteractiveViewer), findsOneWidget);
-      expect(viewerTitle(tester), 'Rent');
-    });
-
-    testWidgets("swiping sideways moves through the month's bills in order", (
-      tester,
-    ) async {
-      await pumpApp(
-        tester,
-        bills: [
-          storedBill(dec, addedAt: 1, note: 'Electricity'),
-          storedBill(dec, addedAt: 2, note: 'Rent'),
-          storedBill(dec, addedAt: 3, note: 'Petrol'),
-        ],
-      );
-      await openBill(tester, 'Electricity');
-
-      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
-      await tester.pumpAndSettle();
-      expect(viewerTitle(tester), 'Rent');
-
-      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
-      await tester.pumpAndSettle();
-      expect(viewerTitle(tester), 'Petrol');
-
-      await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
-      await tester.pumpAndSettle();
-      expect(viewerTitle(tester), 'Rent');
-    });
 
     /// Taps [label] in the viewer's bottom bar.
     Future<void> tapAction(WidgetTester tester, String label) async {
@@ -704,70 +758,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Edit note renames the bill in the viewer and the grid', (
-      tester,
-    ) async {
-      await pumpApp(tester, bills: [storedBill(dec, note: 'Electricity')]);
-      await openBill(tester, 'Electricity');
-
-      await tapAction(tester, 'Edit note');
-      await tester.enterText(find.byType(TextField), '  Water  ');
-      await tester.tap(find.text('Save'));
-      await waitForSnackBar(tester, 'Note saved');
-
-      expect(viewerTitle(tester), 'Water');
-      expect((await billsIn(tester, dec)).single.note, 'Water');
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Water'), findsOneWidget);
-    });
-
-    testWidgets('clearing the note labels the bill with its date again', (
-      tester,
-    ) async {
-      final dec12 = DateTime(2026, 12, 12, 10).millisecondsSinceEpoch;
-      await pumpApp(
-        tester,
-        bills: [storedBill(dec, addedAt: dec12, note: 'Electricity')],
-      );
-      await openBill(tester, 'Electricity');
-
-      await tapAction(tester, 'Edit note');
-      await tester.enterText(find.byType(TextField), '   ');
-      await tester.tap(find.text('Save'));
-      await waitForSnackBar(tester, 'Note saved');
-
-      expect(viewerTitle(tester), '12 Dec');
-      expect((await billsIn(tester, dec)).single.note, isNull);
-    });
-
-    testWidgets('cancelling the delete confirmation keeps the bill', (
-      tester,
-    ) async {
-      await pumpApp(tester, bills: [storedBill(dec, note: 'Rent')]);
-      await openBill(tester, 'Rent');
-
-      await tapAction(tester, 'Delete');
-      expect(find.text('Delete this bill?'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-
-      expect(viewerTitle(tester), 'Rent');
-      expect(await billsIn(tester, dec), hasLength(1));
-    });
-
-    testWidgets('deleting a bill removes it and its file and shows the next '
-        'one', (tester) async {
-      final rent = storedBill(dec, addedAt: 1, note: 'Rent');
-      await pumpApp(
-        tester,
-        bills: [
-          rent,
-          storedBill(dec, addedAt: 2, note: 'Petrol'),
-        ],
-      );
-      await openBill(tester, 'Rent');
-
+    Future<void> confirmDelete(WidgetTester tester) async {
       await tapAction(tester, 'Delete');
       await tester.tap(
         find.descendant(
@@ -775,11 +766,136 @@ void main() {
           matching: find.text('Delete'),
         ),
       );
+    }
+
+    testWidgets('tapping a bill in a label folder opens it full screen, '
+        'titled with its note', (tester) async {
+      await pumpApp(tester, bills: [storedBill(dec, note: 'Rent')]);
+      await openCategory(tester);
+      await openLabel(tester, 'Rent');
+      await tester.tap(find.byType(BillThumbnail));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(BillViewerScreen), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(viewerTitle(tester), 'Rent');
+    });
+
+    testWidgets('swiping moves only through the bills of the folder it was '
+        'opened from', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: decDay(1)),
+          storedBill(dec, addedAt: decDay(2), note: 'Rent'),
+          storedBill(dec, addedAt: decDay(3)),
+          storedBill(dec, addedAt: decDay(4), category: BillCategory.kaccha),
+        ],
+      );
+      await openCategory(tester);
+      await openBill(tester, '1 Dec');
+
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), '3 Dec');
+
+      // The last loose GST bill: Rent and the Kaccha bill aren't in here.
+      await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), '3 Dec');
+
+      await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
+      await tester.pumpAndSettle();
+      expect(viewerTitle(tester), '1 Dec');
+    });
+
+    testWidgets("Edit note files the bill under the new label, and an "
+        'emptied label folder goes back to the category', (tester) async {
+      await pumpApp(tester, bills: [storedBill(dec, note: 'Electricity')]);
+      await openCategory(tester);
+      await openLabel(tester, 'Electricity');
+      await tester.tap(find.byType(BillThumbnail));
+      await tester.pumpAndSettle();
+      await letFileReadsFinish(tester);
+
+      await tapAction(tester, 'Edit note');
+      await tester.enterText(find.byType(TextField), '  Water  ');
+      await tester.tap(find.text('Save'));
+      await waitForSnackBar(tester, 'Note saved');
+
+      expect((await billsIn(tester, dec)).single.note, 'Water');
+      expect(find.byType(BillViewerScreen), findsNothing);
+      expect(appBarText('Dec 2026 · GST'), findsOneWidget);
+      expectTile('Water', '1 bill');
+      expect(find.text('Electricity'), findsNothing);
+    });
+
+    testWidgets('clearing the note makes the bill an unlabelled one, shown '
+        'by its date', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: decDay(12), note: 'Electricity'),
+          storedBill(dec, addedAt: decDay(13), note: 'Electricity'),
+        ],
+      );
+      await openCategory(tester);
+      await openLabel(tester, 'Electricity');
+      await tester.tap(find.byType(BillThumbnail).first);
+      await tester.pumpAndSettle();
+      await letFileReadsFinish(tester);
+
+      await tapAction(tester, 'Edit note');
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.tap(find.text('Save'));
+      await waitForSnackBar(tester, 'Note saved');
+
+      // It left this folder; the folder's other bill shows.
+      expect(viewerTitle(tester), 'Electricity');
+      expect((await billsIn(tester, dec)).first.note, isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('12 Dec'), findsOneWidget);
+      expectTile('Electricity', '1 bill');
+    });
+
+    testWidgets('cancelling the delete confirmation keeps the bill', (
+      tester,
+    ) async {
+      await pumpApp(tester, bills: [storedBill(dec, addedAt: decDay(1))]);
+      await openCategory(tester);
+      await openBill(tester, '1 Dec');
+
+      await tapAction(tester, 'Delete');
+      expect(find.text('Delete this bill?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      expect(viewerTitle(tester), '1 Dec');
+      expect(await billsIn(tester, dec), hasLength(1));
+    });
+
+    testWidgets('deleting a bill removes it and its file and shows the next '
+        'one', (tester) async {
+      final first = storedBill(dec, addedAt: decDay(1));
+      await pumpApp(
+        tester,
+        bills: [
+          first,
+          storedBill(dec, addedAt: decDay(2)),
+        ],
+      );
+      await openCategory(tester);
+      await openBill(tester, '1 Dec');
+
+      await confirmDelete(tester);
       await waitForSnackBar(tester, 'Bill deleted');
 
-      expect(viewerTitle(tester), 'Petrol');
-      expect((await billsIn(tester, dec)).single.note, 'Petrol');
-      expect(File(p.join(tempDir.path, rent.filePath)).existsSync(), isFalse);
+      expect(viewerTitle(tester), '2 Dec');
+      expect((await billsIn(tester, dec)).single.label, '2 Dec');
+      expect(File(p.join(tempDir.path, first.filePath)).existsSync(), isFalse);
     });
 
     testWidgets("deleting a month's last bill goes back to Home, where the "
@@ -787,28 +903,23 @@ void main() {
       await pumpApp(
         tester,
         bills: [
-          storedBill(dec, addedAt: 1, note: 'Rent'),
-          storedBill(dec, addedAt: 2, note: 'Petrol'),
+          storedBill(dec, addedAt: decDay(1)),
+          storedBill(dec, addedAt: decDay(2)),
         ],
       );
-      await openBill(tester, 'Petrol');
+      await openCategory(tester);
+      await openBill(tester, '2 Dec');
 
-      // Petrol is the last page, so the pager steps back to Rent.
-      for (final expected in ['Rent', null]) {
+      // 2 Dec is the last page, so the pager steps back to 1 Dec.
+      for (final expected in ['1 Dec', null]) {
         await letFileReadsFinish(tester);
-        await tapAction(tester, 'Delete');
-        await tester.tap(
-          find.descendant(
-            of: find.byType(AlertDialog),
-            matching: find.text('Delete'),
-          ),
-        );
+        await confirmDelete(tester);
         await waitForSnackBar(tester, 'Bill deleted');
         if (expected != null) expect(viewerTitle(tester), expected);
       }
 
       await pumpUntilFound(tester, find.text('No bills yet'));
-      await tester.pumpAndSettle(); // the viewer and month screen slide away
+      await tester.pumpAndSettle(); // the screens slide away
       expect(find.byType(BillViewerScreen), findsNothing);
       expect(await billsIn(tester, dec), isEmpty);
     });
@@ -816,38 +927,68 @@ void main() {
     testWidgets('Move files the bill under the month picked, and both months '
         'update', (tester) async {
       const nov = YearMonth(2026, 11);
-      final rent = storedBill(dec, addedAt: 1, note: 'Rent');
+      final first = storedBill(dec, addedAt: decDay(1));
       await pumpApp(
         tester,
         bills: [
-          rent,
-          storedBill(dec, addedAt: 2, note: 'Petrol'),
+          first,
+          storedBill(dec, addedAt: decDay(2)),
         ],
       );
-      await openBill(tester, 'Rent');
+      await openCategory(tester);
+      await openBill(tester, '1 Dec');
 
       await tapAction(tester, 'Move');
-      // The bill's own month starts selected, and moving there is disabled.
+      // The bill's own place starts selected, and moving there is off.
       final moveButton = find.widgetWithText(FilledButton, 'Move to Dec 2026');
       expect(tester.widget<FilledButton>(moveButton).onPressed, isNull);
       await tester.tap(find.text('Nov'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Move to Nov 2026'));
-      await waitForSnackBar(tester, 'Moved to Nov 2026');
+      await waitForSnackBar(tester, 'Moved to Nov 2026 · GST');
 
-      expect(viewerTitle(tester), 'Petrol');
+      expect(viewerTitle(tester), '2 Dec');
       final moved = (await billsIn(tester, nov)).single;
-      expect(moved.note, 'Rent');
+      expect(moved.id, first.id);
+      expect(moved.category, BillCategory.gst);
       expect(
-        File(p.join(tempDir.path, 'bills/2026-11/${rent.id}.jpg')).existsSync(),
+        File(p.join(tempDir.path, 'bills/2026-11/${first.id}.jpg'))
+            .existsSync(),
         isTrue,
       );
 
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tester.pageBack();
+      for (var i = 0; i < 3; i++) {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
       await pumpUntilFound(tester, find.text('Nov 2026'));
       expect(find.text('1 bill'), findsNWidgets(2));
+    });
+
+    testWidgets('Move can change only the category, leaving the file where '
+        'it was', (tester) async {
+      final first = storedBill(dec, addedAt: decDay(1));
+      await pumpApp(
+        tester,
+        bills: [
+          first,
+          storedBill(dec, addedAt: decDay(2)),
+        ],
+      );
+      await openCategory(tester);
+      await openBill(tester, '1 Dec');
+
+      await tapAction(tester, 'Move');
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Kaccha bill'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move to Dec 2026'));
+      await waitForSnackBar(tester, 'Moved to Dec 2026 · Kaccha bill');
+
+      expect(viewerTitle(tester), '2 Dec');
+      final moved = (await billsIn(tester, dec)).first;
+      expect(moved.category, BillCategory.kaccha);
+      expect(moved.filePath, first.filePath);
+      expect(File(p.join(tempDir.path, first.filePath)).existsSync(), isTrue);
     });
   });
 
@@ -855,91 +996,103 @@ void main() {
     const dec = YearMonth(2026, 12);
     const nov = YearMonth(2026, 11);
 
-    /// Opens Dec 2026 and waits for its bills, labelled [labels].
-    Future<void> openDec(WidgetTester tester, List<String> labels) async {
-      await pumpUntilFound(tester, find.text('Dec 2026'));
-      await tester.tap(find.text('Dec 2026'));
-      for (final label in labels) {
-        await pumpUntilFound(tester, find.text(label));
-      }
-      await tester.pumpAndSettle();
-      await letFileReadsFinish(tester);
-    }
-
+    /// Unlabelled GST bills, labelled "1 Dec" to "3 Dec".
     List<Bill> threeBills() => [
-      storedBill(dec, addedAt: 1, note: 'Rent'),
-      storedBill(dec, addedAt: 2, note: 'Petrol'),
-      storedBill(dec, addedAt: 3, note: 'Phone'),
+      for (var day = 1; day <= 3; day++) storedBill(dec, addedAt: decDay(day)),
     ];
-
-    Finder appBarText(String text) =>
-        find.descendant(of: find.byType(AppBar), matching: find.text(text));
 
     Future<void> tapTooltip(WidgetTester tester, String tooltip) async {
       await tester.tap(find.byTooltip(tooltip));
       await tester.pumpAndSettle();
     }
 
+    /// Picks [month] and/or [category] in the Move sheet, then moves.
+    Future<void> moveTo(
+      WidgetTester tester, {
+      String month = 'Dec',
+      String? category,
+    }) async {
+      await tapTooltip(tester, 'Move');
+      await tester.tap(find.text(month));
+      if (category != null) {
+        await tester.tap(find.widgetWithText(ChoiceChip, category));
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(FilledButton),
+          matching: find.textContaining('Move to '),
+        ),
+      );
+    }
+
     testWidgets('long-press starts selecting, taps toggle bills, and '
         'unselecting the last one ends it', (tester) async {
       await pumpApp(tester, bills: threeBills());
-      await openDec(tester, ['Rent', 'Petrol', 'Phone']);
+      await openCategory(tester);
 
-      await tester.longPress(find.text('Rent'));
+      await tester.longPress(find.text('1 Dec'));
       await tester.pumpAndSettle();
       expect(appBarText('1 selected'), findsOneWidget);
       // No adding bills while selecting.
       expect(find.byIcon(Icons.add), findsNothing);
 
       // A tap now selects instead of opening the viewer.
-      await tester.tap(find.text('Petrol'));
+      await tester.tap(find.text('2 Dec'));
       await tester.pumpAndSettle();
       expect(appBarText('2 selected'), findsOneWidget);
       expect(find.byType(BillViewerScreen), findsNothing);
 
-      await tester.tap(find.text('Rent'));
-      await tester.tap(find.text('Petrol'));
+      await tester.tap(find.text('1 Dec'));
+      await tester.tap(find.text('2 Dec'));
       await tester.pumpAndSettle();
-      expect(appBarText('Dec 2026'), findsOneWidget);
+      expect(appBarText('Dec 2026 · GST'), findsOneWidget);
       expect(find.byIcon(Icons.add), findsOneWidget);
     });
 
-    testWidgets('back ends selection mode and stays on the month', (
+    testWidgets('back ends selection mode and stays on the category', (
       tester,
     ) async {
       await pumpApp(tester, bills: threeBills());
-      await openDec(tester, ['Rent']);
-      await tester.longPress(find.text('Rent'));
+      await openCategory(tester);
+      await tester.longPress(find.text('1 Dec'));
       await tester.pumpAndSettle();
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(appBarText('Dec 2026'), findsOneWidget);
-      expect(find.text('Rent'), findsOneWidget);
+      expect(appBarText('Dec 2026 · GST'), findsOneWidget);
+      expect(find.text('1 Dec'), findsOneWidget);
 
-      // A second back leaves the month as usual.
+      // A second back leaves the category as usual.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Rent'), findsNothing);
+      expect(find.text('1 Dec'), findsNothing);
     });
 
     testWidgets('the close button ends selection mode', (tester) async {
       await pumpApp(tester, bills: threeBills());
-      await openDec(tester, ['Rent']);
-      await tester.longPress(find.text('Rent'));
+      await openCategory(tester);
+      await tester.longPress(find.text('1 Dec'));
       await tester.pumpAndSettle();
 
       await tapTooltip(tester, 'Cancel selection');
-      expect(appBarText('Dec 2026'), findsOneWidget);
+      expect(appBarText('Dec 2026 · GST'), findsOneWidget);
     });
 
-    testWidgets('Select all selects every bill in the month', (tester) async {
-      await pumpApp(tester, bills: threeBills());
-      await openDec(tester, ['Rent']);
-      await tester.longPress(find.text('Rent'));
+    testWidgets('Select all selects every bill in the folder', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          ...threeBills(),
+          storedBill(dec, addedAt: 9, note: 'Rent'),
+        ],
+      );
+      await openCategory(tester);
+      await tester.longPress(find.text('1 Dec'));
       await tester.pumpAndSettle();
 
       await tapTooltip(tester, 'Select all');
+      // The Rent folder's bill isn't among the loose bills.
       expect(appBarText('3 selected'), findsOneWidget);
       final selectAll = find.widgetWithIcon(IconButton, Icons.select_all);
       expect(tester.widget<IconButton>(selectAll).onPressed, isNull);
@@ -948,50 +1101,73 @@ void main() {
     testWidgets('Move files the selected bills under the month picked', (
       tester,
     ) async {
-      final bills = threeBills();
-      await pumpApp(tester, bills: bills);
-      await openDec(tester, ['Rent', 'Petrol', 'Phone']);
-      await tester.longPress(find.text('Rent'));
+      await pumpApp(tester, bills: threeBills());
+      await openCategory(tester);
+      await tester.longPress(find.text('1 Dec'));
       await tester.pump();
-      await tester.tap(find.text('Phone'));
+      await tester.tap(find.text('3 Dec'));
       await tester.pumpAndSettle();
 
-      await tapTooltip(tester, 'Move');
-      await tester.tap(find.text('Nov'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Move to Nov 2026'));
-      await waitForSnackBar(tester, 'Moved 2 bills to Nov 2026');
+      await moveTo(tester, month: 'Nov');
+      await waitForSnackBar(tester, 'Moved 2 bills to Nov 2026 · GST');
 
-      // Selection mode ended and only Petrol is left here.
-      expect(appBarText('Dec 2026'), findsOneWidget);
-      expect(find.text('Petrol'), findsOneWidget);
-      expect(find.text('Rent'), findsNothing);
-      expect((await billsIn(tester, dec)).single.note, 'Petrol');
+      // Selection mode ended and only 2 Dec is left here.
+      expect(appBarText('Dec 2026 · GST'), findsOneWidget);
+      expect(find.text('2 Dec'), findsOneWidget);
+      expect(find.text('1 Dec'), findsNothing);
+      expect((await billsIn(tester, dec)).single.label, '2 Dec');
       final moved = await billsIn(tester, nov);
-      expect(moved.map((b) => b.note), ['Rent', 'Phone']);
+      expect(moved.map((b) => b.label), ['1 Dec', '3 Dec']);
       for (final bill in moved) {
         expect(File(p.join(tempDir.path, bill.filePath)).existsSync(), isTrue);
         expect(bill.filePath, startsWith('bills/2026-11/'));
       }
     });
 
+    testWidgets('moving all of a label folder to another category goes back '
+        'to the category screen', (tester) async {
+      await pumpApp(
+        tester,
+        bills: [
+          storedBill(dec, addedAt: decDay(1), note: 'Rent'),
+          storedBill(dec, addedAt: decDay(2), note: 'Rent'),
+          storedBill(dec, addedAt: decDay(3)),
+        ],
+      );
+      await openCategory(tester);
+      await openLabel(tester, 'Rent');
+      await tester.longPress(find.byType(BillThumbnail).first);
+      await tester.pumpAndSettle();
+      await tapTooltip(tester, 'Select all');
+
+      await moveTo(tester, category: 'Kaccha bill');
+      await waitForSnackBar(tester, 'Moved 2 bills to Dec 2026 · Kaccha bill');
+
+      expect(appBarText('Dec 2026 · GST'), findsOneWidget);
+      expect(find.widgetWithText(FolderTile, 'Rent'), findsNothing);
+      expect(find.text('3 Dec'), findsOneWidget);
+      final bills = await billsIn(tester, dec);
+      expect(bills.map((b) => b.category), [
+        BillCategory.kaccha,
+        BillCategory.kaccha,
+        BillCategory.gst,
+      ]);
+    });
+
     testWidgets("moving all of a month's bills goes back to Home", (
       tester,
     ) async {
       await pumpApp(tester, bills: threeBills());
-      await openDec(tester, ['Rent']);
-      await tester.longPress(find.text('Rent'));
+      await openCategory(tester);
+      await tester.longPress(find.text('1 Dec'));
       await tester.pumpAndSettle();
       await tapTooltip(tester, 'Select all');
 
-      await tapTooltip(tester, 'Move');
-      await tester.tap(find.text('Nov'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Move to Nov 2026'));
-      // The month screen closes; the snackbar shows on Home.
+      await moveTo(tester, month: 'Nov');
+      // The screens close; the snackbar shows on Home.
       await pumpUntilFound(tester, find.text('Nov 2026'));
       await tester.pumpAndSettle();
-      expect(find.text('Moved 3 bills to Nov 2026'), findsOneWidget);
+      expect(find.text('Moved 3 bills to Nov 2026 · GST'), findsOneWidget);
       expect(find.text('Dec 2026'), findsNothing);
       expect(find.text('3 bills'), findsOneWidget);
     });
@@ -1000,10 +1176,10 @@ void main() {
         'their files', (tester) async {
       final bills = threeBills();
       await pumpApp(tester, bills: bills);
-      await openDec(tester, ['Rent', 'Petrol', 'Phone']);
-      await tester.longPress(find.text('Rent'));
+      await openCategory(tester);
+      await tester.longPress(find.text('1 Dec'));
       await tester.pump();
-      await tester.tap(find.text('Petrol'));
+      await tester.tap(find.text('2 Dec'));
       await tester.pumpAndSettle();
 
       await tapTooltip(tester, 'Delete');
@@ -1022,8 +1198,8 @@ void main() {
       );
       await waitForSnackBar(tester, 'Deleted 2 bills');
 
-      expect(appBarText('Dec 2026'), findsOneWidget);
-      expect((await billsIn(tester, dec)).single.note, 'Phone');
+      expect(appBarText('Dec 2026 · GST'), findsOneWidget);
+      expect((await billsIn(tester, dec)).single.label, '3 Dec');
       for (final bill in bills.take(2)) {
         expect(File(p.join(tempDir.path, bill.filePath)).existsSync(), isFalse);
       }
@@ -1034,13 +1210,13 @@ void main() {
     ) async {
       final bills = threeBills();
       await pumpApp(tester, bills: bills);
-      await openDec(tester, ['Rent', 'Petrol']);
-      await tester.longPress(find.text('Rent'));
+      await openCategory(tester);
+      await tester.longPress(find.text('1 Dec'));
       await tester.pump();
-      await tester.tap(find.text('Petrol'));
+      await tester.tap(find.text('2 Dec'));
       await tester.pumpAndSettle();
 
-      // Rent's row disappears behind the screen's back, so deleting it fails.
+      // 1 Dec's row disappears behind the screen's back, so deleting it fails.
       await tester.runAsync(() => repo.delete(bills.first.id));
       await tapTooltip(tester, 'Delete');
       await tester.tap(
@@ -1050,33 +1226,31 @@ void main() {
         ),
       );
       await waitForSnackBar(tester, '1 deleted, 1 failed');
-      expect((await billsIn(tester, dec)).single.note, 'Phone');
+      expect((await billsIn(tester, dec)).single.label, '3 Dec');
     });
 
     testWidgets('a bill that fails to move keeps its file where it was and '
         'the rest still move', (tester) async {
       final bills = threeBills();
-      final rent = bills.first;
+      final first = bills.first;
       await pumpApp(tester, bills: bills);
-      await openDec(tester, ['Rent', 'Petrol']);
-      await tester.longPress(find.text('Rent'));
+      await openCategory(tester);
+      await tester.longPress(find.text('1 Dec'));
       await tester.pump();
-      await tester.tap(find.text('Petrol'));
+      await tester.tap(find.text('2 Dec'));
       await tester.pumpAndSettle();
 
-      // Rent's row disappears behind the screen's back, so its database
+      // 1 Dec's row disappears behind the screen's back, so its database
       // update fails after the file has moved, and the file must move back.
-      await tester.runAsync(() => repo.delete(rent.id));
-      await tapTooltip(tester, 'Move');
-      await tester.tap(find.text('Nov'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Move to Nov 2026'));
-      await waitForSnackBar(tester, '1 moved to Nov 2026, 1 failed');
+      await tester.runAsync(() => repo.delete(first.id));
+      await moveTo(tester, month: 'Nov');
+      await waitForSnackBar(tester, '1 moved to Nov 2026 · GST, 1 failed');
 
-      expect((await billsIn(tester, nov)).single.note, 'Petrol');
-      expect(File(p.join(tempDir.path, rent.filePath)).existsSync(), isTrue);
+      expect((await billsIn(tester, nov)).single.label, '2 Dec');
+      expect(File(p.join(tempDir.path, first.filePath)).existsSync(), isTrue);
       expect(
-        File(p.join(tempDir.path, 'bills/2026-11/${rent.id}.jpg')).existsSync(),
+        File(p.join(tempDir.path, 'bills/2026-11/${first.id}.jpg'))
+            .existsSync(),
         isFalse,
       );
     });

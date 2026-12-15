@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
 import '../models/bill.dart';
+import '../models/bill_category.dart';
 import '../models/year_month.dart';
 import '../screens/month_screen.dart';
 import '../utils/file_types.dart';
@@ -16,19 +17,26 @@ typedef IncomingFile = ({String path, String? mimeType});
 /// Asks which month to file [files] under, then saves them one by one and
 /// reports the outcome in a snackbar. Used by the "+" button and share-in.
 ///
-/// [openMonth] is the month screen the user is on, if any. The Save to month
-/// sheet starts on it (else on the current month), and saving to it needs no
-/// "View" action.
+/// [openMonth] is the month the user is in, if any, and [openCategory] the
+/// category (on a category or label screen). The Save to month sheet starts
+/// on them (else on the current month, with no category), and saving to
+/// where the user already is needs no "View" action.
 Future<void> saveBills(
   BuildContext context, {
   required List<IncomingFile> files,
   required BillSource source,
   YearMonth? openMonth,
+  BillCategory? openCategory,
 }) {
   return runQueued(
     context,
-    () =>
-        _saveBills(context, files: files, source: source, openMonth: openMonth),
+    () => _saveBills(
+      context,
+      files: files,
+      source: source,
+      openMonth: openMonth,
+      openCategory: openCategory,
+    ),
   );
 }
 
@@ -37,6 +45,7 @@ Future<void> _saveBills(
   required List<IncomingFile> files,
   required BillSource source,
   required YearMonth? openMonth,
+  required BillCategory? openCategory,
 }) async {
   if (files.isEmpty) return;
 
@@ -64,6 +73,7 @@ Future<void> _saveBills(
   final target = await showSaveToMonthSheet(
     context,
     initialMonth: openMonth ?? YearMonth.of(today),
+    initialCategory: openCategory,
   );
   if (target == null || !context.mounted) return; // cancelled: save nothing
 
@@ -76,6 +86,7 @@ Future<void> _saveBills(
       file.path,
       source: source,
       month: target.month,
+      category: target.category,
       note: target.note,
       mimeType: file.mimeType,
     ),
@@ -94,9 +105,12 @@ Future<void> _saveBills(
         : "Couldn't add the bills",
     someDone: 'saved to $label',
   );
-  // "View" opens the month the bills went to, unless that month's screen
-  // is the one already open.
-  final canView = saved > 0 && target.month != openMonth;
+  // "View" opens the month the bills went to, unless the user is already
+  // there: on that month, or in that category of it.
+  final alreadyThere =
+      target.month == openMonth &&
+      (openCategory == null || target.category == openCategory);
+  final canView = saved > 0 && !alreadyThere;
   messenger.showSnackBar(
     SnackBar(
       content: Text(message),
