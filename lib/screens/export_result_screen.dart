@@ -69,7 +69,7 @@ class _ExportResultScreenState extends ConsumerState<ExportResultScreen> {
         SnackBar(
           content: Text(
             isOutOfSpace(e)
-                ? 'Not enough storage there to save the ZIP'
+                ? 'Not enough storage to save the ZIP'
                 : "Couldn't save the ZIP",
           ),
         ),

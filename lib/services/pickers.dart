@@ -50,8 +50,11 @@ Future<List<String>> pickFromFiles() async {
 /// (Downloads, Drive…) and can rename the file, then copies [zip] there.
 ///
 /// No storage permission is needed: Android grants access to the one file
-/// the user picked. If writing fails, file_picker deletes the half-written
-/// copy and the error is thrown.
+/// the user picked. If writing fails, the error is thrown. file_picker
+/// deletes the half-written copy when a block fails to write, but not when
+/// only the final step (closing the file) does. A full local folder reports
+/// ENOSPC (see isOutOfSpace); cloud folders like Drive may report other
+/// errors.
 Future<bool> saveZipToDevice(File zip) async {
   final saved = await FilePicker.saveFileFromStream(
     fileName: p.basename(zip.path),

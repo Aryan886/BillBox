@@ -80,9 +80,6 @@ void main() {
     await tester.tap(find.text('Save to device'));
     await tester.pump();
 
-    expect(
-      find.text('Not enough storage there to save the ZIP'),
-      findsOneWidget,
-    );
+    expect(find.text('Not enough storage to save the ZIP'), findsOneWidget);
   });
 }
