@@ -23,12 +23,14 @@ Future<void> runQueued(BuildContext context, Future<void> Function() flow) {
 
 /// Runs [action] on each of [items], one at a time, behind a blocking
 /// "Saving 3 of 12…" dialog ([verb] is the first word). A failed item is
-/// skipped and the rest still run. Returns how many failed.
-Future<int> runBatch<T>(
+/// skipped and the rest still run, unless [stopOnError] is set for a batch
+/// that fails as a whole. Returns the errors caught, one per failed item.
+Future<List<Object>> runBatch<T>(
   NavigatorState navigator, {
   required String verb,
   required List<T> items,
   required Future<void> Function(T item) action,
+  bool stopOnError = false,
 }) async {
   // Which item is running, 1-based. The dialog rebuilds when it changes.
   final current = ValueNotifier(1);
@@ -42,20 +44,21 @@ Future<int> runBatch<T>(
   );
   navigator.push(dialog);
 
-  var failed = 0;
+  final errors = <Object>[];
   for (final (i, item) in items.indexed) {
     current.value = i + 1;
     try {
       await action(item);
-    } catch (_) {
-      failed++;
+    } catch (e) {
+      errors.add(e);
+      if (stopOnError) break;
     }
   }
   navigator.removeRoute(dialog);
   // Safe while the dialog's builder is still unsubscribing: removeListener
   // on a disposed notifier does nothing.
   current.dispose();
-  return failed;
+  return errors;
 }
 
 /// The snackbar text after a batch: [allDone] if nothing failed,

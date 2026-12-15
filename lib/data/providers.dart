@@ -53,6 +53,7 @@ final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 final pickFromCameraProvider = Provider<FilesPicker>((ref) => pickFromCamera);
 final pickFromGalleryProvider = Provider<FilesPicker>((ref) => pickFromGallery);
 final pickFromFilesProvider = Provider<FilesPicker>((ref) => pickFromFiles);
+final saveZipToDeviceProvider = Provider<ZipSaver>((ref) => saveZipToDevice);
 
 /// Makes batches of work on bills wait for each other.
 final batchQueueProvider = Provider<BatchQueue>((ref) => BatchQueue());

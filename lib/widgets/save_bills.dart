@@ -78,7 +78,7 @@ Future<void> _saveBills(
   if (target == null || !context.mounted) return; // cancelled: save nothing
 
   // One file at a time, so only one image is ever in memory.
-  final failed = await runBatch(
+  final errors = await runBatch(
     navigator,
     verb: 'Saving',
     items: files,
@@ -94,6 +94,7 @@ Future<void> _saveBills(
   container.invalidate(monthsProvider);
   container.invalidate(billsInMonthProvider(target.month));
 
+  final failed = errors.length;
   final saved = files.length - failed;
   final label = target.month.label;
   final message = batchMessage(

@@ -11,6 +11,7 @@ import '../models/year_month.dart';
 import '../screens/export_result_screen.dart';
 import '../utils/bill_paths.dart';
 import '../utils/export_names.dart';
+import '../utils/storage_errors.dart';
 import 'batch_progress.dart';
 
 /// Writes every bill of [months] into one ZIP behind an "Exporting 3 of
@@ -65,19 +66,34 @@ Future<void> _exportBills(BuildContext context, Set<YearMonth> months) async {
   // one at a time, so memory use stays small however many bills there are.
   final encoder = ZipFileEncoder()
     ..create(zip.path, level: ZipFileEncoder.store);
-  final failed = await runBatch(
+  // One failed bill breaks the whole ZIP, so stop there: on a full phone
+  // every later bill would fail too.
+  final errors = await runBatch(
     navigator,
     verb: 'Exporting',
     items: zipEntriesFor(present),
+    stopOnError: true,
     action: (entry) =>
         encoder.addFile(billFile(docsDir, entry.bill.filePath), entry.zipPath),
   );
-  await encoder.close();
+  // Closing writes the ZIP's last bytes, so it can fail too.
+  try {
+    await encoder.close();
+  } catch (e) {
+    errors.add(e);
+  }
 
-  if (failed > 0) {
+  if (errors.firstOrNull case final error?) {
+    // A half-written ZIP is useless and, on a full phone, in the way.
     await zip.delete();
     messenger.showSnackBar(
-      const SnackBar(content: Text("Couldn't create the ZIP")),
+      SnackBar(
+        content: Text(
+          isOutOfSpace(error)
+              ? "Not enough storage to create the ZIP. Free up some space and try again."
+              : "Couldn't create the ZIP",
+        ),
+      ),
     );
     return;
   }

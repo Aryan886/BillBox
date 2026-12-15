@@ -119,7 +119,7 @@ class _SelectableBillGridState extends ConsumerState<SelectableBillGrid> {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     // Queued, so a share that arrives meanwhile waits for this batch.
-    final failed = await ref
+    final errors = await ref
         .read(batchQueueProvider)
         .run(
           () =>
@@ -142,7 +142,9 @@ class _SelectableBillGridState extends ConsumerState<SelectableBillGrid> {
       // The grid shows its own load error.
     }
     messenger.showSnackBar(
-      SnackBar(content: Text(message(selected.length - failed, failed))),
+      SnackBar(
+        content: Text(message(selected.length - errors.length, errors.length)),
+      ),
     );
   }
 
