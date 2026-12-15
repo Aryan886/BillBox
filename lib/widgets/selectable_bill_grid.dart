@@ -14,6 +14,7 @@ import 'add_bill_button.dart';
 import 'batch_progress.dart';
 import 'bill_dialogs.dart';
 import 'bill_thumbnail.dart';
+import 'empty_state.dart';
 import 'move_sheet.dart';
 
 /// A screen listing the bills of one [folder] as a 3-column grid of
@@ -172,8 +173,10 @@ class _SelectableBillGridState extends ConsumerState<SelectableBillGrid> {
             : AppBar(title: widget.title(groups)),
         body: monthBills.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) =>
-              Center(child: Text('Could not load bills: $error')),
+          error: (_, _) => LoadErrorState(
+            onRetry: () =>
+                ref.invalidate(billsInMonthProvider(widget.folder.month)),
+          ),
           data: (_) => CustomScrollView(
             slivers: [
               ...?widget.header?.call(groups),

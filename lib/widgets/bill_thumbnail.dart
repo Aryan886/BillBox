@@ -25,22 +25,25 @@ class BillThumbnail extends ConsumerWidget {
           file,
           fit: BoxFit.cover,
           cacheWidth: thumbnailWidth, // decode small to save memory
-          errorBuilder: (_, _, _) =>
-              const ThumbnailPlaceholder(Icons.broken_image_outlined),
+          errorBuilder: (_, _, _) => _unreadable,
         ),
         BillFileType.pdf => Stack(
           fit: StackFit.expand,
           children: [
-            // The document icon shows while page 1 renders, or if it can't.
-            switch (ref.watch(pdfThumbnailProvider(file.path)).value) {
-              final firstPage? => Image.memory(
+            // The document icon shows while page 1 renders. A PDF that
+            // can't be opened (its file is missing or damaged) or renders
+            // no image gets the same broken icon as such a photo.
+            switch (ref.watch(pdfThumbnailProvider(file.path))) {
+              AsyncLoading() => const ThumbnailPlaceholder(
+                Icons.picture_as_pdf_outlined,
+              ),
+              AsyncData(value: final firstPage?) => Image.memory(
                 firstPage,
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter, // keep the page's header
-                errorBuilder: (_, _, _) =>
-                    const ThumbnailPlaceholder(Icons.picture_as_pdf_outlined),
+                errorBuilder: (_, _, _) => _unreadable,
               ),
-              null => const ThumbnailPlaceholder(Icons.picture_as_pdf_outlined),
+              _ => _unreadable,
             },
             const Positioned(
               top: AppSpacing.xs,
@@ -53,6 +56,9 @@ class BillThumbnail extends ConsumerWidget {
     );
   }
 }
+
+/// The thumbnail of a bill whose file is missing or damaged.
+const _unreadable = ThumbnailPlaceholder(Icons.broken_image_outlined);
 
 /// A grey icon centred in a thumbnail's box: shown while a thumbnail
 /// loads, if it can't, or for an empty folder.

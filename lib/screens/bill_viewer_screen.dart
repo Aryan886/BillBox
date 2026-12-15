@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../utils/bill_paths.dart';
 import '../utils/label_folders.dart';
 import '../widgets/bill_dialogs.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/move_sheet.dart';
 import 'category_screen.dart';
 
@@ -302,11 +303,7 @@ class _ZoomableImageState extends State<_ZoomableImage> {
         child: Center(
           child: Image.file(
             File(widget.path),
-            errorBuilder: (_, _, _) => const Icon(
-              Icons.broken_image_outlined,
-              color: AppColors.mute,
-              size: 48,
-            ),
+            errorBuilder: (_, _, _) => _unreadableBill,
           ),
         ),
       ),
@@ -346,9 +343,17 @@ class _PdfPagesState extends State<_PdfPages> {
       backgroundDecoration: const BoxDecoration(color: AppColors.canvasSoft),
       builders: PdfViewBuilders<DefaultBuilderOptions>(
         options: const DefaultBuilderOptions(),
-        errorBuilder: (_, _) =>
-            const Center(child: Text("Couldn't open this PDF")),
+        errorBuilder: (_, _) => _unreadableBill,
       ),
     );
   }
 }
+
+/// Shown in place of a bill whose file can't be opened: usually because it
+/// was deleted from the phone's storage outside BillBox. The action bar
+/// stays, so the user can still delete the bill.
+const _unreadableBill = EmptyState(
+  icon: Icons.broken_image_outlined,
+  title: "Can't show this bill",
+  message: 'Its file is missing or damaged. You can still delete it.',
+);

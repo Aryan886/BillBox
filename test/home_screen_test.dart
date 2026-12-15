@@ -85,6 +85,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        retry: noAutoRetry, // as in main()
         overrides: [
           billRepositoryProvider.overrideWithValue(repo),
           billImporterProvider.overrideWithValue(importer),
@@ -357,6 +358,37 @@ void main() {
       find.text('Camera access is off. Allow it in Settings to take photos.'),
     );
     expect(find.text('Save to Dec 2026'), findsNothing);
+  });
+
+  testWidgets('a picker that fails to open says so', (tester) async {
+    await pumpApp(tester, files: () async => throw Exception('picker busy'));
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await openAddOption(tester, 'Files');
+
+    await pumpUntilFound(tester, find.text("Couldn't open Files. Try again."));
+    expect(find.text('Save to Dec 2026'), findsNothing);
+  });
+
+  testWidgets('a bill that fails because storage is full says so', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      compressImage: (path) async => throw FileSystemException(
+        'write failed',
+        path,
+        const OSError('No space left on device', 28),
+      ),
+    );
+    await pumpUntilFound(tester, find.text('No bills yet'));
+
+    await addFromGallery(tester);
+
+    await pumpUntilFound(
+      tester,
+      find.text('Not enough storage to add the bill'),
+    );
   });
 
   testWidgets('images and PDFs picked from files are all saved', (
@@ -859,6 +891,64 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('12 Dec'), findsOneWidget);
       expectTile('Electricity', '1 bill');
+    });
+
+    testWidgets('a bill whose file is missing shows a placeholder and can '
+        'still be deleted', (tester) async {
+      final bill = storedBill(dec, addedAt: decDay(1));
+      await pumpApp(tester, bills: [bill]);
+      await tester.runAsync(
+        () => File(p.join(tempDir.path, bill.filePath)).delete(),
+      );
+      await openCategory(tester);
+      await openBill(tester, '1 Dec');
+
+      await pumpUntilFound(tester, find.text("Can't show this bill"));
+      await tapAction(tester, 'Delete');
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await pumpUntilFound(tester, find.text('No bills yet'));
+      expect(await billsIn(tester, dec), isEmpty);
+    });
+
+    testWidgets("a PDF that can't be opened shows a broken-file icon", (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        bills: [storedBill(dec, type: BillFileType.pdf)],
+        renderPdf: (path) async => throw Exception('file missing'),
+      );
+      await openCategory(tester);
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byType(BillThumbnail),
+          matching: find.byIcon(Icons.broken_image_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('PDF'), findsOneWidget);
+    });
+
+    testWidgets('a PDF that renders no image shows a broken-file icon', (
+      tester,
+    ) async {
+      await pumpApp(
+        tester,
+        bills: [storedBill(dec, type: BillFileType.pdf)],
+        renderPdf: (path) async => null,
+      );
+      await openCategory(tester);
+      await tester.pump();
+
+      expect(
+        find.descendant(
+          of: find.byType(BillThumbnail),
+          matching: find.byIcon(Icons.broken_image_outlined),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('cancelling the delete confirmation keeps the bill', (

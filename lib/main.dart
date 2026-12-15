@@ -49,6 +49,7 @@ Future<void> main() async {
   // It must wrap the whole app so any widget can read providers.
   runApp(
     ProviderScope(
+      retry: noAutoRetry,
       overrides: [
         billRepositoryProvider.overrideWithValue(repository),
         billImporterProvider.overrideWithValue(importer),

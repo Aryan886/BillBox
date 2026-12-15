@@ -48,7 +48,7 @@ class AddBillButton extends ConsumerWidget {
         label: label,
         onTap: () {
           Navigator.pop(context);
-          _addBills(context, pick, source);
+          _addBills(context, label, pick, source);
         },
       );
     }
@@ -94,9 +94,11 @@ class AddBillButton extends ConsumerWidget {
     );
   }
 
-  /// Picks files with [pick], then hands them to [saveBills].
+  /// Picks files with [pick], then hands them to [saveBills]. If the
+  /// picker fails to open, says so, naming it by its sheet [label].
   Future<void> _addBills(
     BuildContext context,
+    String label,
     FilesPicker pick,
     BillSource source,
   ) async {
@@ -112,6 +114,11 @@ class AddBillButton extends ConsumerWidget {
             'Camera access is off. Allow it in Settings to take photos.',
           ),
         ),
+      );
+      return;
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(content: Text("Couldn't open $label. Try again.")),
       );
       return;
     }
