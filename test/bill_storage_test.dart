@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:billbox/data/bill_repository.dart';
 import 'package:billbox/data/database.dart';
 import 'package:billbox/models/bill.dart';
+import 'package:billbox/models/bill_category.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:billbox/services/bill_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +41,7 @@ void main() {
     const bill = Bill(
       id: 'abc',
       month: dec2026,
+      category: BillCategory.gst,
       filePath: 'bills/2026-12/abc.jpg',
       fileType: BillFileType.image,
       source: BillSource.camera,
@@ -59,22 +61,54 @@ void main() {
       () async {
         final bill = await storedBill();
 
-        await storage.move(bill, nov2026);
+        await storage.move(bill, nov2026, BillCategory.gst);
 
         expect(fileOf('bills/2026-12/abc.jpg').existsSync(), isFalse);
         expect(fileOf('bills/2026-11/abc.jpg').readAsBytesSync(), [1, 2, 3]);
         expect(await repo.billsIn(dec2026), isEmpty);
         final moved = (await repo.billsIn(nov2026)).single;
         expect(moved.filePath, 'bills/2026-11/abc.jpg');
+        expect(moved.category, BillCategory.gst);
       },
     );
+
+    test('can change the month and the category at once', () async {
+      final bill = await storedBill();
+
+      await storage.move(bill, nov2026, BillCategory.clientReceipt);
+
+      final moved = (await repo.billsIn(nov2026)).single;
+      expect(moved.category, BillCategory.clientReceipt);
+      expect(fileOf('bills/2026-11/abc.jpg').existsSync(), isTrue);
+    });
+
+    test('changing only the category leaves the file where it was', () async {
+      final bill = await storedBill();
+
+      await storage.move(bill, dec2026, BillCategory.kaccha);
+
+      final moved = (await repo.billsIn(dec2026)).single;
+      expect(moved.category, BillCategory.kaccha);
+      expect(moved.filePath, 'bills/2026-12/abc.jpg');
+      expect(fileOf('bills/2026-12/abc.jpg').readAsBytesSync(), [1, 2, 3]);
+    });
+
+    test('changing only the category of a missing bill throws', () async {
+      final bill = await storedBill(inDb: false);
+
+      await expectLater(
+        storage.move(bill, dec2026, BillCategory.kaccha),
+        throwsA(isA<BillNotFoundException>()),
+      );
+      expect(fileOf('bills/2026-12/abc.jpg').existsSync(), isTrue);
+    });
 
     test('if the database update fails, the file is moved back', () async {
       // Not in the database, so the update throws BillNotFoundException.
       final bill = await storedBill(inDb: false);
 
       await expectLater(
-        storage.move(bill, nov2026),
+        storage.move(bill, nov2026, BillCategory.gst),
         throwsA(isA<BillNotFoundException>()),
       );
 

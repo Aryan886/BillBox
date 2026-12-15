@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/bill_repository.dart';
 import '../models/bill.dart';
+import '../models/bill_category.dart';
 import '../models/year_month.dart';
 import '../utils/bill_paths.dart';
 import '../utils/file_types.dart';
@@ -41,9 +42,10 @@ class BillImporter {
   final ImageCompressor _compressImage;
   final DateTime Function() _now;
 
-  /// Saves the file at [sourcePath] as a bill filed under [month], with an
-  /// optional [note]. Images are compressed to JPEG; PDFs are copied as they
-  /// are. Throws [UnsupportedBillFileException] for any other file.
+  /// Saves the file at [sourcePath] as a bill filed under [month] and
+  /// [category], with an optional [note]. Images are compressed to JPEG;
+  /// PDFs are copied as they are. Throws [UnsupportedBillFileException] for
+  /// any other file.
   ///
   /// [mimeType] is the type the sending app gave a shared file; see
   /// [billFileTypeFor] for how it's used.
@@ -51,6 +53,7 @@ class BillImporter {
     String sourcePath, {
     required BillSource source,
     required YearMonth month,
+    required BillCategory category,
     String? note,
     String? mimeType,
   }) async {
@@ -72,6 +75,7 @@ class BillImporter {
     final bill = Bill(
       id: id,
       month: month,
+      category: category,
       filePath: relativePath,
       fileType: fileType,
       source: source,

@@ -5,6 +5,7 @@ import 'package:billbox/data/bill_repository.dart';
 import 'package:billbox/data/database.dart';
 import 'package:billbox/data/providers.dart';
 import 'package:billbox/models/bill.dart';
+import 'package:billbox/models/bill_category.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:billbox/screens/export_screen.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +32,7 @@ void main() {
   Bill storedBill(YearMonth month, DateTime added, {String? note}) => Bill(
     id: '${month.key}-${added.day}',
     month: month,
+    category: BillCategory.gst,
     filePath: 'bills/${month.key}/${month.key}-${added.day}.jpg',
     fileType: BillFileType.image,
     source: BillSource.gallery,
@@ -118,9 +120,9 @@ void main() {
     expect(find.text('BillBox_2026-04_to_2026-05.zip'), findsOneWidget);
     expect(find.textContaining('left out'), findsNothing);
     expect(await zipContents(tester, 'BillBox_2026-04_to_2026-05.zip'), [
-      '2026-04_Apr/Electricity/2026-04-03_01.jpg',
-      '2026-04_Apr/2026-04-09_01.jpg',
-      '2026-05_May/Food/2026-05-02_01.jpg',
+      '2026-04_Apr/GST/Electricity/2026-04-03_01.jpg',
+      '2026-04_Apr/GST/2026-04-09_01.jpg',
+      '2026-05_May/GST/Food/2026-05-02_01.jpg',
     ]);
   });
 
@@ -207,7 +209,7 @@ void main() {
       findsOneWidget,
     );
     expect(await zipContents(tester, 'BillBox_2026-04.zip'), [
-      '2026-04_Apr/2026-04-09_01.jpg',
+      '2026-04_Apr/GST/2026-04-09_01.jpg',
     ]);
   });
 }

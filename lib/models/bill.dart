@@ -1,3 +1,4 @@
+import 'bill_category.dart';
 import 'year_month.dart';
 
 enum BillFileType { image, pdf }
@@ -10,6 +11,7 @@ class Bill {
   const Bill({
     required this.id,
     required this.month,
+    required this.category,
     required this.filePath,
     required this.fileType,
     required this.source,
@@ -23,6 +25,9 @@ class Bill {
 
   /// The month the user filed this bill under.
   final YearMonth month;
+
+  /// What kind of bill this is: GST, Kaccha bill or Client Receipt.
+  final BillCategory category;
 
   /// Path relative to the app documents directory, e.g. `bills/2026-04/<id>.jpg`.
   /// Relative because the absolute path of the documents directory can change.
@@ -51,6 +56,7 @@ class Bill {
     'id': id,
     'year': month.year,
     'month': month.month,
+    'category': category.name,
     'file_path': filePath,
     'file_type': fileType.name,
     'source': source.name,
@@ -63,6 +69,7 @@ class Bill {
   factory Bill.fromMap(Map<String, Object?> row) => Bill(
     id: row['id'] as String,
     month: YearMonth(row['year'] as int, row['month'] as int),
+    category: BillCategory.values.byName(row['category'] as String),
     filePath: row['file_path'] as String,
     fileType: BillFileType.values.byName(row['file_type'] as String),
     source: BillSource.values.byName(row['source'] as String),

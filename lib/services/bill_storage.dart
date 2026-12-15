@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import '../data/bill_repository.dart';
 import '../models/bill.dart';
+import '../models/bill_category.dart';
 import '../models/year_month.dart';
 import '../utils/bill_paths.dart';
 
@@ -15,10 +16,21 @@ class BillStorage {
   final BillRepository _repository;
   final Directory _docsDir;
 
-  /// Files [bill] under [month]: its file moves to `bills/<month>/` first,
-  /// then the database is updated. If the update fails the file is moved
-  /// back, so the row never points at a missing file.
-  Future<void> move(Bill bill, YearMonth month) async {
+  /// Files [bill] under [month] and [category].
+  ///
+  /// When the month changes, the file moves to `bills/<month>/` first, then
+  /// the database is updated. If the update fails the file is moved back, so
+  /// the row never points at a missing file. A category lives only in the
+  /// database, so changing just the category moves no file.
+  Future<void> move(Bill bill, YearMonth month, BillCategory category) async {
+    if (month == bill.month) {
+      return _repository.moveTo(
+        bill.id,
+        month,
+        category,
+        filePath: bill.filePath,
+      );
+    }
     final newPath = p.posix.join(
       'bills',
       month.key,
@@ -29,7 +41,7 @@ class BillStorage {
     await newFile.parent.create(recursive: true);
     await oldFile.rename(newFile.path);
     try {
-      await _repository.moveTo(bill.id, month, newFilePath: newPath);
+      await _repository.moveTo(bill.id, month, category, filePath: newPath);
     } catch (_) {
       await newFile.rename(oldFile.path);
       rethrow;

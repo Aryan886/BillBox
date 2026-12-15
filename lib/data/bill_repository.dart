@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../models/bill.dart';
+import '../models/bill_category.dart';
 import '../models/month_summary.dart';
 import '../models/year_month.dart';
 
@@ -38,17 +39,19 @@ class BillRepository {
     return rows.map(Bill.fromMap).toList();
   }
 
-  /// Files bill [id] under [month]. The caller has already moved the file
-  /// to [newFilePath] (bills/YYYY-MM/ changes with the month).
+  /// Files bill [id] under [month] and [category]. The caller has already
+  /// moved the file to [filePath] (bills/YYYY-MM/ changes with the month).
   Future<void> moveTo(
     String id,
-    YearMonth month, {
-    required String newFilePath,
+    YearMonth month,
+    BillCategory category, {
+    required String filePath,
   }) async {
     await _updateBill(id, {
       'year': month.year,
       'month': month.month,
-      'file_path': newFilePath,
+      'category': category.name,
+      'file_path': filePath,
     });
   }
 

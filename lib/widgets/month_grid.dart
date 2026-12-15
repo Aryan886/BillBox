@@ -6,7 +6,7 @@ import '../utils/fy_utils.dart';
 
 /// Picks a month: `‹ FY 2026–27 ›` arrows above a 4×3 grid of that
 /// financial year's months, Apr to Mar. Any month can be picked, future
-/// ones included. Used by the Save to month and Move to month sheets.
+/// ones included. Used by the Save to month and Move sheets.
 class MonthGrid extends StatefulWidget {
   const MonthGrid({
     super.key,

@@ -1,30 +1,40 @@
 import 'package:flutter/material.dart';
 
+import '../models/bill_category.dart';
 import '../models/year_month.dart';
 import '../theme/app_theme.dart';
+import 'category_chips.dart';
 import 'month_grid.dart';
 
 /// Where the user chose to save a batch of bills.
-typedef SaveTarget = ({YearMonth month, String? note});
+typedef SaveTarget = ({YearMonth month, BillCategory category, String? note});
 
-/// Shows the Save to month sheet with [initialMonth] selected.
-/// Returns the chosen month and note, or null if the user cancelled.
+/// Shows the Save to month sheet with [initialMonth] selected, and
+/// [initialCategory] if given. With no category selected, Save stays off
+/// until the user taps one.
+/// Returns the chosen month, category and note, or null if the user
+/// cancelled.
 Future<SaveTarget?> showSaveToMonthSheet(
   BuildContext context, {
   required YearMonth initialMonth,
+  BillCategory? initialCategory,
 }) {
   return showModalBottomSheet<SaveTarget>(
     context: context,
     // Lets the sheet grow past half the screen and move up with the keyboard.
     isScrollControlled: true,
-    builder: (_) => _SaveToMonthSheet(initialMonth: initialMonth),
+    builder: (_) => _SaveToMonthSheet(
+      initialMonth: initialMonth,
+      initialCategory: initialCategory,
+    ),
   );
 }
 
 class _SaveToMonthSheet extends StatefulWidget {
-  const _SaveToMonthSheet({required this.initialMonth});
+  const _SaveToMonthSheet({required this.initialMonth, this.initialCategory});
 
   final YearMonth initialMonth;
+  final BillCategory? initialCategory;
 
   @override
   State<_SaveToMonthSheet> createState() => _SaveToMonthSheetState();
@@ -32,6 +42,7 @@ class _SaveToMonthSheet extends StatefulWidget {
 
 class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
   late YearMonth _selected = widget.initialMonth;
+  late BillCategory? _category = widget.initialCategory;
   final _note = TextEditingController();
 
   @override
@@ -40,10 +51,11 @@ class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
     super.dispose();
   }
 
-  void _save() {
+  void _save(BillCategory category) {
     final note = _note.text.trim();
     Navigator.pop<SaveTarget>(context, (
       month: _selected,
+      category: category,
       note: note.isEmpty ? null : note,
     ));
   }
@@ -72,6 +84,11 @@ class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
               onSelected: (month) => setState(() => _selected = month),
             ),
             const SizedBox(height: AppSpacing.lg),
+            CategoryChips(
+              selected: _category,
+              onSelected: (category) => setState(() => _category = category),
+            ),
+            const SizedBox(height: AppSpacing.lg),
             TextField(
               controller: _note,
               textCapitalization: TextCapitalization.sentences,
@@ -90,7 +107,11 @@ class _SaveToMonthSheetState extends State<_SaveToMonthSheet> {
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 FilledButton(
-                  onPressed: _save,
+                  // Off until a category is picked: never a silent default.
+                  onPressed: switch (_category) {
+                    final category? => () => _save(category),
+                    null => null,
+                  },
                   child: Text('Save to ${_selected.label}'),
                 ),
               ],

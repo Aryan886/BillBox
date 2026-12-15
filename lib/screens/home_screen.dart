@@ -2,13 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/providers.dart';
-import '../models/month_summary.dart';
 import '../theme/app_theme.dart';
 import '../utils/fy_utils.dart';
-import '../utils/bill_count.dart';
 import '../widgets/add_bill_button.dart';
-import '../widgets/app_card.dart';
-import '../widgets/bill_thumbnail.dart';
+import '../widgets/folder_tile.dart';
 import '../widgets/fy_header.dart';
 import 'export_screen.dart';
 import 'month_screen.dart';
@@ -49,16 +46,20 @@ class HomeScreen extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.lg,
                       ),
-                      sliver: SliverGrid.count(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: AppSpacing.md,
-                        crossAxisSpacing: AppSpacing.md,
-                        // Taller than wide: thumbnail on top, text below.
-                        childAspectRatio: 0.8,
-                        children: [
+                      sliver: SliverGrid(
+                        gridDelegate: folderGridDelegate,
+                        delegate: SliverChildListDelegate([
                           for (final summary in section.months)
-                            _MonthTile(summary: summary),
-                        ],
+                            FolderTile(
+                              title: summary.month.label,
+                              billCount: summary.billCount,
+                              latestBill: summary.latestBill,
+                              onTap: () => Navigator.push(
+                                context,
+                                MonthScreen.route(summary.month),
+                              ),
+                            ),
+                        ]),
                       ),
                     ),
                   ],
@@ -69,56 +70,6 @@ class HomeScreen extends ConsumerWidget {
               ),
       ),
       floatingActionButton: const AddBillButton(),
-    );
-  }
-}
-
-/// One month folder: thumbnail on top, then "Dec 2026" and "7 bills".
-class _MonthTile extends StatelessWidget {
-  const _MonthTile({required this.summary});
-
-  final MonthSummary summary;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final count = summary.billCount;
-    return AppCard(
-      padding: EdgeInsets.zero,
-      // The card's shadow sits outside; the clip rounds the photo's corners.
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: () =>
-                Navigator.push(context, MonthScreen.route(summary.month)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Takes whatever height the text leaves, so large system font
-                // sizes shrink the picture instead of overflowing the tile.
-                Expanded(child: BillThumbnail(bill: summary.latestBill)),
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(summary.month.label, style: textTheme.titleMedium),
-                      Text(
-                        billCountLabel(count),
-                        style: textTheme.bodySmall?.copyWith(
-                          color: AppColors.mute,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

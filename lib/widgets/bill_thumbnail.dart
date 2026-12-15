@@ -26,7 +26,7 @@ class BillThumbnail extends ConsumerWidget {
           fit: BoxFit.cover,
           cacheWidth: thumbnailWidth, // decode small to save memory
           errorBuilder: (_, _, _) =>
-              const _Placeholder(Icons.broken_image_outlined),
+              const ThumbnailPlaceholder(Icons.broken_image_outlined),
         ),
         BillFileType.pdf => Stack(
           fit: StackFit.expand,
@@ -38,9 +38,9 @@ class BillThumbnail extends ConsumerWidget {
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter, // keep the page's header
                 errorBuilder: (_, _, _) =>
-                    const _Placeholder(Icons.picture_as_pdf_outlined),
+                    const ThumbnailPlaceholder(Icons.picture_as_pdf_outlined),
               ),
-              null => const _Placeholder(Icons.picture_as_pdf_outlined),
+              null => const ThumbnailPlaceholder(Icons.picture_as_pdf_outlined),
             },
             const Positioned(
               top: AppSpacing.xs,
@@ -54,9 +54,10 @@ class BillThumbnail extends ConsumerWidget {
   }
 }
 
-/// A grey icon centred in the thumbnail's box.
-class _Placeholder extends StatelessWidget {
-  const _Placeholder(this.icon);
+/// A grey icon centred in a thumbnail's box: shown while a thumbnail
+/// loads, if it can't, or for an empty folder.
+class ThumbnailPlaceholder extends StatelessWidget {
+  const ThumbnailPlaceholder(this.icon, {super.key});
 
   final IconData icon;
 

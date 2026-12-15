@@ -18,6 +18,7 @@ Future<Database> openBillDatabase(DatabaseFactory factory, String path) {
             id         TEXT PRIMARY KEY,
             year       INTEGER NOT NULL,
             month      INTEGER NOT NULL,
+            category   TEXT NOT NULL,
             file_path  TEXT NOT NULL,
             file_type  TEXT NOT NULL,
             source     TEXT NOT NULL,

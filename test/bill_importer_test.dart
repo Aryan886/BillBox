@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:billbox/data/bill_repository.dart';
 import 'package:billbox/data/database.dart';
 import 'package:billbox/models/bill.dart';
+import 'package:billbox/models/bill_category.dart';
 import 'package:billbox/models/year_month.dart';
 import 'package:billbox/services/bill_importer.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,9 +60,11 @@ void main() {
       await galleryImage(),
       source: BillSource.gallery,
       month: dec2026,
+      category: BillCategory.kaccha,
     );
 
     final bill = (await repo.billsIn(dec2026)).single;
+    expect(bill.category, BillCategory.kaccha);
     expect(bill.filePath, 'bills/2026-12/${bill.id}.jpg');
     expect(bill.id, matches(RegExp(r'^[0-9a-f-]{36}$')));
     expect(bill.fileType, BillFileType.image);
@@ -80,6 +83,7 @@ void main() {
       original,
       source: BillSource.gallery,
       month: dec2026,
+      category: BillCategory.gst,
     );
 
     await File(original).delete();
@@ -99,6 +103,7 @@ void main() {
           original,
           source: BillSource.gallery,
           month: dec2026,
+          category: BillCategory.gst,
         ),
         throwsA(anything),
       );
@@ -119,6 +124,7 @@ void main() {
       await galleryImage(),
       source: BillSource.camera,
       month: apr2027,
+      category: BillCategory.gst,
       note: 'Electricity',
     );
 
@@ -138,6 +144,7 @@ void main() {
       pdf.path,
       source: BillSource.file,
       month: dec2026,
+      category: BillCategory.gst,
     );
 
     final bill = (await repo.billsIn(dec2026)).single;
@@ -160,7 +167,12 @@ void main() {
     await doc.create(recursive: true);
 
     await expectLater(
-      importer.importFile(doc.path, source: BillSource.file, month: dec2026),
+      importer.importFile(
+        doc.path,
+        source: BillSource.file,
+        month: dec2026,
+        category: BillCategory.gst,
+      ),
       throwsA(isA<UnsupportedBillFileException>()),
     );
     expect(await repo.billsIn(dec2026), isEmpty);
