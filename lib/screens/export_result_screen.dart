@@ -1,16 +1,23 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
 
+import '../data/providers.dart';
 import '../theme/app_theme.dart';
 import '../utils/bill_count.dart';
 import '../utils/file_size.dart';
+import '../utils/storage_errors.dart';
 
-/// Shown once a ZIP is built: its name and size, a warning if bills were
-/// left out, and a Share button that opens Android's share sheet.
-class ExportResultScreen extends StatelessWidget {
+/// Above this the result screen warns that the ZIP may be too big to share.
+/// In bytes, counted like formatFileSize, so "100.0 MB" is the line.
+const largeZipBytes = 100 * 1000 * 1000;
+
+/// Shown once a ZIP is built: its name and size, warnings if it's big or
+/// bills were left out, and buttons to share it or save it to the device.
+class ExportResultScreen extends ConsumerStatefulWidget {
   const ExportResultScreen({
     super.key,
     required this.zip,
@@ -36,9 +43,41 @@ class ExportResultScreen extends StatelessWidget {
     ),
   );
 
+  @override
+  ConsumerState<ExportResultScreen> createState() => _ExportResultScreenState();
+}
+
+class _ExportResultScreenState extends ConsumerState<ExportResultScreen> {
+  /// True while the ZIP is being copied, so it can't be started twice.
+  var _saving = false;
+
   Future<void> _share() => SharePlus.instance.share(
-    ShareParams(files: [XFile(zip.path, mimeType: 'application/zip')]),
+    ShareParams(files: [XFile(widget.zip.path, mimeType: 'application/zip')]),
   );
+
+  Future<void> _saveToDevice() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final save = ref.read(saveZipToDeviceProvider);
+    setState(() => _saving = true);
+    try {
+      final saved = await save(widget.zip);
+      if (saved) {
+        messenger.showSnackBar(const SnackBar(content: Text('ZIP saved')));
+      }
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isOutOfSpace(e)
+                ? 'Not enough storage to save the ZIP'
+                : "Couldn't save the ZIP",
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,43 +94,74 @@ class ExportResultScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
           Text(
-            p.basename(zip.path),
+            p.basename(widget.zip.path),
             textAlign: TextAlign.center,
             style: textTheme.titleMedium,
           ),
           Text(
-            formatFileSize(sizeBytes),
+            formatFileSize(widget.sizeBytes),
             textAlign: TextAlign.center,
             style: textTheme.bodyLarge?.copyWith(color: AppColors.body),
           ),
-          if (missingCount > 0) ...[
-            const SizedBox(height: AppSpacing.s2xl),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(Icons.warning_amber_rounded, color: AppColors.error),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Text(
-                    '${billCountLabel(missingCount)} left out: '
-                    "deleted from the phone's storage.",
-                    style: textTheme.bodyLarge,
-                  ),
-                ),
-              ],
+          if (widget.sizeBytes > largeZipBytes)
+            const _Warning(
+              'Over 100 MB: may be too big to share by email or some chat '
+              'apps. Try exporting fewer months, or use Save to device.',
             ),
-          ],
+          if (widget.missingCount > 0)
+            _Warning(
+              '${billCountLabel(widget.missingCount)} left out: '
+              "deleted from the phone's storage.",
+            ),
         ],
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
-          child: FilledButton.icon(
-            onPressed: _share,
-            icon: const Icon(Icons.share_outlined),
-            label: const Text('Share'),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _saving ? null : _saveToDevice,
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('Save to device'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _share,
+                  icon: const Icon(Icons.share_outlined),
+                  label: const Text('Share'),
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A warning icon and [message], spaced off what's above it.
+class _Warning extends StatelessWidget {
+  const _Warning(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.s2xl),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: AppColors.error),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(message, style: Theme.of(context).textTheme.bodyLarge),
+          ),
+        ],
       ),
     );
   }
